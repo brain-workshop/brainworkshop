@@ -1,5 +1,21 @@
-*.pyc
-pyglet/
-future/
-past/
-libfuturize/
+# Build & runtime outputs
+/target
+/data
+**/*.rs.bk
+*.pdb
+
+# Local architecture decision docs, domain glossary & AI workflow artifacts (kept local, never pushed)
+/docs/
+/GLOSSARY.md
+/GLOSSARY-MAP.md
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+PLAN.md
+.claude/
+.cursor/
+.gemini/
+.agent/
+.agents/
+.codex/
+.superpowers/
