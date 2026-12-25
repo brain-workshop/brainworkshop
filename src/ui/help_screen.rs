@@ -1,7 +1,8 @@
-use eframe::egui::{Frame, Margin, Pos2, RichText, Rounding, ScrollArea, Stroke, Ui};
+use eframe::egui::{Frame, Margin, Pos2, Rounding, ScrollArea, Stroke, Ui};
 
 use crate::i18n::Language;
 use crate::storage::KeyBindings;
+use super::fluent::{fluent_keycap, fluent_settings_group_header};
 use super::theme::AppTheme;
 
 pub fn render_help_screen(
@@ -14,11 +15,11 @@ pub fn render_help_screen(
     ScrollArea::vertical()
         .auto_shrink([false, false])
         .show(ui, |ui| {
-            ui.add_space(18.0_f32);
+            ui.add_space(20.0_f32);
 
             let avail_w = ui.available_width();
-            let side_pad = left_clearance.max(24.0_f32);
-            let page_w = 800.0_f32.min(avail_w - side_pad * 2.0).max(400.0_f32);
+            let side_pad = left_clearance.max(28.0_f32);
+            let page_w = 820.0_f32.min(avail_w - side_pad * 2.0).max(400.0_f32);
             let pad_w = ((avail_w - page_w) * 0.5).max(side_pad);
 
             ui.horizontal(|ui| {
@@ -28,8 +29,8 @@ pub fn render_help_screen(
 
                     let (title, subtitle) = match lang {
                         Language::Chinese => (
-                            "使用帮助与训练指南",
-                            "训练模式说明与阶段推荐设置，及快捷键速查",
+                            "帮助与训练指南",
+                            "训练模式说明、阶段推荐设置与快捷键速查",
                         ),
                         Language::English => (
                             "Help & Training Guide",
@@ -39,125 +40,132 @@ pub fn render_help_screen(
                     ui.label(theme.title_text(title));
                     ui.add_space(2.0_f32);
                     ui.label(theme.caption_text(subtitle));
-                    ui.add_space(16.0_f32);
+                    ui.add_space(6.0_f32);
 
-                    // --- Card 1: Training Modes Guide & Stage Recommendations ---
-                    theme.section_card(ui, page_w, |ui| {
-                        ui.label(theme.subtitle_text(if lang == Language::Chinese {
-                            "训练模式说明"
+                    // --- Group 1: Training Modes Guide (Stacked WinUI 3 Cards) ---
+                    fluent_settings_group_header(
+                        ui,
+                        theme,
+                        if lang == Language::Chinese {
+                            "核心训练模式说明"
                         } else {
                             "Training Modes Guide"
-                        }));
-                        ui.add_space(10.0_f32);
+                        },
+                    );
 
-                        let mode_items = if lang == Language::Chinese {
-                            [
-                                (
-                                    "1. 双重 Dual（位置 + 声音）",
-                                    "特点与作用：最经典的 N-Back 核心范式，视觉位置与听觉语音两个通道独立呈现、各自回溯 N 步并分别按键作答。能扎实拓展视觉空间工作记忆与语音回路容量，同步锻炼双通道并行注意分配能力，是最适合长期打底和稳定提升的主力模式。",
-                                ),
-                                (
-                                    "2. 双任务切换（对角变换）",
-                                    "特点与作用：在双重 Dual 的基础上加入动态规则切换——常规步按“原位相同”判断，但当宫格呈现橙黄色「⇄ 对角」提示时，需改为判断当前亮格是否与 N 步前呈 180° 对角（声音仍直接匹配）。能强力训练规则切换速度、认知灵活性与抑制直觉误按的抗干扰执行控制。",
-                                ),
-                                (
-                                    "3. 联合记忆（位置 + 声音绑定）",
-                                    "特点与作用：每步同时呈现位置与声音，但大脑必须把两者捆绑成同一整体记忆，只有“位置和声音同时与 N 步前一致”时才按一次匹配键，仅对一半则属于诱饵干扰不能按。专门强化跨模态特征绑定以及面对半匹配混淆项时的精准辨别与定力。",
-                                ),
-                            ]
+                    let mode_items = if lang == Language::Chinese {
+                        [
+                            (
+                                "1. 双重 Dual（位置 + 声音）",
+                                "最经典的 N-Back 核心范式，视觉位置与听觉语音两个通道独立呈现、各自回溯 N 步并分别按键作答。能扎实拓展视觉空间工作记忆与语音回路容量，同步锻炼双通道并行注意分配能力，是最适合长期打底和稳定提升的主力模式。",
+                            ),
+                            (
+                                "2. 双任务切换（对角变换）",
+                                "在双重 Dual 的基础上加入动态规则切换——常规步按“原位相同”判断，但当宫格呈现橙黄色「⇄ 对角」提示时，需改为判断当前亮格是否与 N 步前呈 180° 对角（声音仍直接匹配）。强力训练规则切换速度、认知灵活性与抑制直觉误按的执行控制。",
+                            ),
+                            (
+                                "3. 联合记忆（位置 + 声音绑定）",
+                                "每步同时呈现位置与声音，但大脑必须把两者捆绑成同一整体记忆，只有“位置和声音同时与 N 步前一致”时才按一次匹配键，仅对一半则属于诱饵干扰不能按。专门强化跨模态特征绑定以及面对半匹配混淆项时的精准辨别与定力。",
+                            ),
+                        ]
+                    } else {
+                        [
+                            (
+                                "1. Dual (Pos + Audio)",
+                                "The classic Dual N-Back paradigm where visual position and spoken audio run in parallel and are matched independently N steps back. Builds core visuospatial and phonological working memory capacity while training split attention.",
+                            ),
+                            (
+                                "2. Rule-Switching Dual (180° Flip)",
+                                "Alternates between direct spatial matching and an amber ⇄ Flip rule where Position must match 180° diagonally opposite N steps back (while Audio stays direct). Sharpens task-switching speed, cognitive flexibility, and impulse inhibition.",
+                            ),
+                            (
+                                "3. Combined Binding (Pos + Audio)",
+                                "Presents Position and Audio together and requires binding them into one unified representation—press the match key ONLY when both match N steps back simultaneously (half-matches are lures).",
+                            ),
+                        ]
+                    };
+
+                    for (head, body) in mode_items {
+                        theme.settings_card_frame(ui, page_w, |ui| {
+                            ui.label(theme.body_strong_text(head));
+                            ui.add_space(4.0_f32);
+                            ui.label(theme.body_text(body));
+                        });
+                        ui.add_space(3.0_f32);
+                    }
+
+                    // --- Group 2: Stage-based Recommendations ---
+                    fluent_settings_group_header(
+                        ui,
+                        theme,
+                        if lang == Language::Chinese {
+                            "分阶段训练建议"
                         } else {
-                            [
-                                (
-                                    "1. Dual (Pos + Audio)",
-                                    "Features & Benefits: The classic Dual N-Back paradigm where visual position and spoken audio run in parallel and are matched independently N steps back. It builds core visuospatial and phonological working memory capacity while training split attention—ideal as your daily foundation mode.",
-                                ),
-                                (
-                                    "2. Rule-Switching Dual (180° Flip)",
-                                    "Features & Benefits: Builds on Dual N-Back by alternating between direct spatial matching and an amber ⇄ Flip rule where Position must match 180° diagonally opposite N steps back (while Audio stays direct). Sharpens task-switching speed, cognitive flexibility, and impulse inhibition against direct-match traps.",
-                                ),
-                                (
-                                    "3. Combined Binding (Pos + Audio)",
-                                    "Features & Benefits: Presents Position and Audio together but requires binding them into one unified representation—press the match key ONLY when both Position and Audio match N steps back simultaneously (half-matches are lures). Strengthens cross-modal feature binding and resistance to partial-match interference.",
-                                ),
-                            ]
-                        };
+                            "Stage-Based Recommendations"
+                        },
+                    );
 
-                        for (idx, (head, body)) in mode_items.iter().enumerate() {
+                    let stage_items = if lang == Language::Chinese {
+                        [
+                            (
+                                "阶段一 · 入门打底（N = 1 ~ 2，或初学前两周）",
+                                "推荐模式：双重 Dual（若双通道吃力，可先用「单维 · 仅位置 / 仅声音」过渡几天）。建议设置：计分公式选「科学辨别力评分」，难度调节选「智能多维调难度」并开启「位置与声音分别调难度」与「智能干扰项调节」；基准间隔 3.0s、干扰项概率 15%~18%，暂关闭「随机微调间隔时间」以先建立稳定节奏。",
+                            ),
+                            (
+                                "阶段二 · 进阶突破（Dual 稳定在 N = 3 ~ 4）",
+                                "推荐模式：以「双重 Dual」为主力，每周穿插 1~2 天「双任务切换」来打破平台期。建议设置：开启「自动调节出题速度」「智能干扰项调节」与「随机微调间隔时间（±0.35s 破除数拍取巧）」；基准间隔设为 2.5s~3.0s、干扰项概率 18%~25%，必要时开启「可变阶数」增加动态回溯负荷。",
+                            ),
+                            (
+                                "阶段三 · 高阶强化（Dual N ≥ 4，侧重执行控制与抗混淆）",
+                                "推荐模式：「双任务切换」与「联合记忆」交替训练，也可穿插「三重 / 四重」挑战多维极限。建议设置：保持「科学辨别力评分（达标线 d' 2.2）」与「智能多维调难度」，干扰项概率提高至 20%~30% 并开启「智能干扰项调节」「随机微调间隔时间」与「专注模式 [F8]」；专项突破或热身时可开「手动模式 [M]」自定阶数。",
+                            ),
+                        ]
+                    } else {
+                        [
+                            (
+                                "Stage 1 · Foundation (N = 1–2)",
+                                "Recommended Mode: Dual (or start with Single Position / Single Audio for a few days). Suggested Settings: Memory Accuracy Score, Smart Adaptive with Independent Sense Levels and Smart Distractor Scaling enabled, 3.0s ISI, 15%–18% lures, and keep Random Interval Jitter off until rhythm feels natural.",
+                            ),
+                            (
+                                "Stage 2 · Intermediate (Steady Dual N = 3–4)",
+                                "Recommended Mode: Primarily Dual, mixing in Rule-Switching Dual 1–2 days/week to break plateaus. Suggested Settings: Keep Auto Pacing Adjustment and Smart Distractor Scaling on, enable Random Interval Jitter (±0.35s), set ISI 2.5–3.0s, lures 18%–25%, and optionally try Variable N-Back.",
+                            ),
+                            (
+                                "Stage 3 · Advanced (Dual N ≥ 4)",
+                                "Recommended Mode: Alternate Rule-Switching Dual and Combined Binding (with Triple / Quad for stretch). Suggested Settings: Memory Accuracy Score (d' 2.2), Smart Adaptive with 20%–30% lures, Smart Distractor Scaling, Random Interval Jitter, and Focus Mode [F8].",
+                            ),
+                        ]
+                    };
+
+                    theme.section_card(ui, page_w, |ui| {
+                        for (idx, (head, body)) in stage_items.iter().enumerate() {
                             if idx > 0 {
+                                ui.add_space(8.0_f32);
+                                let r = ui.available_rect_before_wrap();
+                                ui.painter().line_segment(
+                                    [Pos2::new(r.left(), r.top()), Pos2::new(r.right(), r.top())],
+                                    Stroke::new(1.0_f32, theme.border_subtle),
+                                );
                                 ui.add_space(8.0_f32);
                             }
                             ui.label(theme.body_strong_text(*head));
+                            ui.add_space(2.0_f32);
                             ui.label(theme.body_text(*body));
                         }
-
-                        ui.add_space(12.0_f32);
-
-                        let stage_items = if lang == Language::Chinese {
-                            [
-                                (
-                                    "阶段一 · 入门打底（N = 1 ~ 2，或初学前两周）",
-                                    "推荐模式：双重 Dual（若双通道吃力，可先用「单维 · 仅位置 / 仅声音」过渡几天）。建议设置：计分公式选「科学辨别力评分」，难度调节选「智能多维调难度」并开启「位置与声音分别调难度」与「智能干扰项调节」；基准间隔 3.0s、干扰项概率 15%~18%，暂关闭「随机微调间隔时间」以先建立稳定节奏。",
-                                ),
-                                (
-                                    "阶段二 · 进阶突破（Dual 稳定在 N = 3 ~ 4）",
-                                    "推荐模式：以「双重 Dual」为主力，每周穿插 1~2 天「双任务切换」来打破平台期。建议设置：开启「自动调节出题速度」「智能干扰项调节」与「随机微调间隔时间（±0.35s 破除数拍取巧）」；基准间隔设为 2.5s~3.0s、干扰项概率 18%~25%，必要时开启「可变阶数」增加动态回溯负荷。",
-                                ),
-                                (
-                                    "阶段三 · 高阶强化（Dual N ≥ 4，侧重执行控制与抗混淆）",
-                                    "推荐模式：「双任务切换」与「联合记忆」交替训练，也可穿插「三重 / 四重」挑战多维极限。建议设置：保持「科学辨别力评分（达标线 d' 2.2）」与「智能多维调难度」，干扰项概率提高至 20%~30% 并开启「智能干扰项调节」「随机微调间隔时间」与「专注模式 [F8]」；专项突破或热身时可开「手动模式 [M]」自定阶数。",
-                                ),
-                            ]
-                        } else {
-                            [
-                                (
-                                    "Stage 1 · Foundation (N = 1–2)",
-                                    "Recommended Mode: Dual (or start with Single Position / Single Audio for a few days if needed). Suggested Settings: Memory Accuracy Score, Smart Adaptive with Independent Sense Levels and Smart Distractor Scaling enabled, 3.0s ISI, 15%–18% lures, and keep Random Interval Jitter off until rhythm feels natural.",
-                                ),
-                                (
-                                    "Stage 2 · Intermediate (Steady Dual N = 3–4)",
-                                    "Recommended Mode: Primarily Dual, mixing in Rule-Switching Dual 1–2 days/week to break plateaus. Suggested Settings: Keep Auto Pacing Adjustment and Smart Distractor Scaling on, enable Random Interval Jitter (±0.35s) to block counting shortcuts, set ISI 2.5–3.0s, lures 18%–25%, and optionally try Variable N-Back.",
-                                ),
-                                (
-                                    "Stage 3 · Advanced (Dual N ≥ 4)",
-                                    "Recommended Mode: Alternate Rule-Switching Dual and Combined Binding (with Triple / Quad for multi-sense stretch). Suggested Settings: Memory Accuracy Score (d' 2.2 threshold), Smart Adaptive with 20%–30% lures, Smart Distractor Scaling, Random Interval Jitter, and Focus Mode [F8]; use Manual Mode [M] for targeted N warmups.",
-                                ),
-                            ]
-                        };
-
-                        Frame::none()
-                            .fill(theme.card_elevated)
-                            .stroke(Stroke::new(1.0_f32, theme.border))
-                            .rounding(Rounding::same(6.0_f32))
-                            .inner_margin(Margin::symmetric(12.0_f32, 10.0_f32))
-                            .show(ui, |ui| {
-                                ui.set_width((ui.available_width()).max(200.0_f32));
-                                for (idx, (head, body)) in stage_items.iter().enumerate() {
-                                    if idx > 0 {
-                                        ui.add_space(6.0_f32);
-                                        let r = ui.available_rect_before_wrap();
-                                        ui.painter().line_segment(
-                                            [Pos2::new(r.left(), r.top()), Pos2::new(r.right(), r.top())],
-                                            Stroke::new(1.0_f32, theme.border_subtle),
-                                        );
-                                        ui.add_space(6.0_f32);
-                                    }
-                                    ui.label(theme.body_strong_text(*head));
-                                    ui.label(theme.body_text(*body));
-                                }
-                            });
                     });
 
-                    ui.add_space(12.0_f32);
-
-                    // --- Card 3: Operation Tips & Keyboard Shortcuts ---
-                    theme.section_card(ui, page_w, |ui| {
-                        ui.label(theme.subtitle_text(if lang == Language::Chinese {
+                    // --- Group 3: Operation Tips & Keyboard Shortcuts ---
+                    fluent_settings_group_header(
+                        ui,
+                        theme,
+                        if lang == Language::Chinese {
                             "操作提示与快捷键速查"
                         } else {
                             "Operation Tips & Keyboard Shortcuts"
-                        }));
-                        ui.add_space(8.0_f32);
+                        },
+                    );
 
+                    theme.section_card(ui, page_w, |ui| {
                         let op_tips = if lang == Language::Chinese {
                             [
                                 format!(
@@ -179,10 +187,10 @@ pub fn render_help_screen(
                         };
 
                         Frame::none()
-                            .fill(theme.card_elevated)
-                            .stroke(Stroke::new(1.0_f32, theme.border))
-                            .rounding(Rounding::same(6.0_f32))
-                            .inner_margin(Margin::symmetric(12.0_f32, 10.0_f32))
+                            .fill(theme.card_secondary)
+                            .stroke(Stroke::new(1.0_f32, theme.border_subtle))
+                            .rounding(Rounding::same(AppTheme::RADIUS_SETTINGS_CARD))
+                            .inner_margin(Margin::symmetric(14.0_f32, 10.0_f32))
                             .show(ui, |ui| {
                                 ui.set_width((ui.available_width()).max(200.0_f32));
                                 for (idx, tip) in op_tips.iter().enumerate() {
@@ -223,34 +231,20 @@ pub fn render_help_screen(
                             ]
                         };
 
-                        for (k, desc) in shortcuts {
+                        for (idx, (k, desc)) in shortcuts.iter().enumerate() {
+                            if idx > 0 {
+                                ui.add_space(6.0_f32);
+                            }
                             ui.horizontal(|ui| {
-                                keycap(ui, theme, k);
+                                fluent_keycap(ui, theme, k);
                                 ui.add_space(8.0_f32);
-                                ui.label(theme.body_text(desc));
+                                ui.label(theme.body_text(*desc));
                             });
-                            ui.add_space(5.0_f32);
                         }
                     });
 
                     ui.add_space(28.0_f32);
                 });
             });
-        });
-}
-
-fn keycap(ui: &mut Ui, theme: &AppTheme, text: &str) {
-    Frame::none()
-        .fill(theme.keycap_bg)
-        .stroke(Stroke::new(1.0_f32, theme.keycap_border))
-        .rounding(Rounding::same(5.0_f32))
-        .inner_margin(Margin::symmetric(8.0_f32, 3.0_f32))
-        .show(ui, |ui| {
-            ui.label(
-                RichText::new(text)
-                    .monospace()
-                    .size(12.5_f32)
-                    .color(theme.text_primary),
-            );
         });
 }

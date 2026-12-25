@@ -81,8 +81,8 @@ pub fn render_grid_stage(
 
     let painter = ui.painter();
 
-    // 1. Outer grid container (amber border when Executive 180° Opposite rule is active)
-    let outer_rounding = Rounding::same(16.0_f32);
+    // 1. Outer grid container (WinUI 3 recessed stage; amber border when Executive 180° Opposite rule is active)
+    let outer_rounding = Rounding::same(12.0_f32);
     painter.rect_filled(rect, outer_rounding, theme.grid_bg);
     let outer_stroke = if data.executive_rule == ExecutiveRule::OppositePosition {
         Stroke::new(2.0_f32, theme.accent_warning)
@@ -239,9 +239,9 @@ pub fn render_grid_stage(
         SessionState::Paused => {
             let ease = pause_t * pause_t * (3.0 - 2.0 * pause_t);
             painter.rect_filled(rect, outer_rounding, scale_alpha(theme.overlay_scrim, ease));
-            let card_w = (grid_dim * 0.74_f32).clamp(220.0, 360.0);
-            let card_h = 166.0_f32.min(grid_dim - 24.0);
-            let lift = (1.0 - ease) * 10.0;
+            let card_w = (grid_dim * 0.76_f32).clamp(240.0, 370.0);
+            let card_h = 176.0_f32.min(grid_dim - 24.0);
+            let lift = (1.0 - ease) * 8.0;
             let overlay_rect = Rect::from_center_size(
                 Pos2::new(rect.center().x, rect.center().y + lift),
                 Vec2::new(card_w, card_h),
@@ -250,11 +250,17 @@ pub fn render_grid_stage(
             ui.allocate_new_ui(UiBuilder::new().max_rect(overlay_rect), |ui| {
                 Frame::none()
                     .fill(theme.card_bg)
-                    .stroke(Stroke::new(1.0_f32, theme.accent_warning))
-                    .rounding(Rounding::same(8.0_f32))
-                    .inner_margin(Margin::symmetric(20.0_f32, 16.0_f32))
+                    .stroke(Stroke::new(1.0_f32, theme.border))
+                    .rounding(Rounding::same(AppTheme::RADIUS_CARD))
+                    .shadow(egui::epaint::Shadow {
+                        offset: Vec2::new(0.0, 12.0),
+                        blur: 28.0,
+                        spread: 0.0,
+                        color: theme.shadow_color,
+                    })
+                    .inner_margin(Margin::symmetric(22.0_f32, 18.0_f32))
                     .show(ui, |ui| {
-                        ui.set_min_size(Vec2::new(card_w - 40.0, card_h - 32.0));
+                        ui.set_min_size(Vec2::new(card_w - 44.0, card_h - 36.0));
                         ui.vertical_centered(|ui| {
                             ui.label(
                                 RichText::new(if lang == Language::Chinese {
@@ -262,8 +268,8 @@ pub fn render_grid_stage(
                                 } else {
                                     "Session Paused"
                                 })
-                                .font(medium_font(18.0_f32))
-                                .color(theme.accent_warning),
+                                .font(medium_font(AppTheme::TYPE_SUBTITLE))
+                                .color(theme.text_primary),
                             );
                             ui.add_space(6.0_f32);
                             ui.label(
@@ -275,7 +281,7 @@ pub fn render_grid_stage(
                                 .size(13.0_f32)
                                 .color(theme.text_secondary),
                             );
-                            ui.add_space(16.0_f32);
+                            ui.add_space(18.0_f32);
 
                             ui.horizontal(|ui| {
                                 let inner_w = ui.available_width();
@@ -290,7 +296,7 @@ pub fn render_grid_stage(
                                     ui,
                                     theme,
                                     resume_lbl,
-                                    Vec2::new(btn_w, 36.0_f32),
+                                    Vec2::new(btn_w, 34.0_f32),
                                 )
                                 .clicked()
                                 {
@@ -306,7 +312,7 @@ pub fn render_grid_stage(
                                     ui,
                                     theme,
                                     cancel_lbl,
-                                    Vec2::new(btn_w, 36.0_f32),
+                                    Vec2::new(btn_w, 34.0_f32),
                                 )
                                 .clicked()
                                 {
@@ -406,11 +412,17 @@ pub fn render_grid_stage(
                 ui.allocate_new_ui(UiBuilder::new().max_rect(overlay_rect), |ui| {
                     Frame::none()
                         .fill(theme.card_bg)
-                        .stroke(Stroke::new(1.0_f32, decision_color))
-                        .rounding(Rounding::same(8.0_f32))
-                        .inner_margin(Margin::symmetric(18.0_f32, 14.0_f32))
+                        .stroke(Stroke::new(1.0_f32, theme.border))
+                        .rounding(Rounding::same(AppTheme::RADIUS_CARD))
+                        .shadow(egui::epaint::Shadow {
+                            offset: Vec2::new(0.0, 12.0),
+                            blur: 28.0,
+                            spread: 0.0,
+                            color: theme.shadow_color,
+                        })
+                        .inner_margin(Margin::symmetric(20.0_f32, 16.0_f32))
                         .show(ui, |ui| {
-                            ui.set_min_size(Vec2::new(card_w - 36.0, card_h - 28.0));
+                            ui.set_min_size(Vec2::new(card_w - 40.0, card_h - 32.0));
                             ui.vertical_centered(|ui| {
                                 ui.label(
                                     RichText::new(if lang == Language::Chinese {

@@ -9,7 +9,7 @@ use crate::i18n::{I18n, Language};
 use crate::storage::{
     aggregate_daily_progress, summarize_today, FatigueStatus, SessionStatRecord,
 };
-use super::fluent::{fluent_combo_box, fluent_segment_button};
+use super::fluent::{fluent_combo_box, fluent_segmented_control};
 use super::font::medium_font;
 use super::theme::AppTheme;
 
@@ -78,32 +78,35 @@ pub fn render_graph_screen(
                         });
 
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            let metrics_lbl = if lang == Language::Chinese {
-                                "详细指标"
+                            let daily_lbl = if lang == Language::Chinese {
+                                "按日进阶"
                             } else {
-                                "Metrics"
+                                "Daily"
                             };
                             let sessions_lbl = if lang == Language::Chinese {
                                 "单场明细"
                             } else {
                                 "Sessions"
                             };
-                            let daily_lbl = if lang == Language::Chinese {
-                                "按日进阶"
+                            let metrics_lbl = if lang == Language::Chinese {
+                                "详细指标"
                             } else {
-                                "Daily"
+                                "Metrics"
                             };
 
-                            for (target, lbl) in [
-                                (GraphViewMode::Metrics, metrics_lbl),
-                                (GraphViewMode::Sessions, sessions_lbl),
+                            let seg_items = [
                                 (GraphViewMode::Daily, daily_lbl),
-                            ] {
-                                let active = state.view_mode == target;
-                                if fluent_segment_button(ui, theme, lbl, active, 78.0) {
-                                    state.view_mode = target;
-                                }
-                            }
+                                (GraphViewMode::Sessions, sessions_lbl),
+                                (GraphViewMode::Metrics, metrics_lbl),
+                            ];
+                            fluent_segmented_control(
+                                ui,
+                                theme,
+                                "graph_view_segmented",
+                                &seg_items,
+                                &mut state.view_mode,
+                                72.0,
+                            );
 
                             ui.add_space(6.0_f32);
 
@@ -111,16 +114,16 @@ pub fn render_graph_screen(
                                 .iter()
                                 .map(|&m| (m, I18n::mode_name(lang, m)));
                             let combo_w = if lang == Language::Chinese {
-                                156.0_f32
+                                158.0_f32
                             } else {
-                                178.0_f32
+                                182.0_f32
                             };
                             fluent_combo_box(
                                 ui,
                                 theme,
                                 "graph_mode_filter",
                                 combo_w,
-                                260.0_f32,
+                                268.0_f32,
                                 I18n::mode_display_name(lang, state.mode_filter),
                                 &mut state.mode_filter,
                                 mode_options,
@@ -683,18 +686,22 @@ fn render_metric_card(
     Frame::none()
         .fill(theme.card_bg)
         .stroke(Stroke::new(1.0_f32, theme.border))
-        .rounding(Rounding::same(8.0_f32))
-        .inner_margin(Margin::symmetric(14.0_f32, 12.0_f32))
+        .rounding(Rounding::same(AppTheme::RADIUS_CARD))
+        .inner_margin(Margin::symmetric(16.0_f32, 13.0_f32))
         .show(ui, |ui| {
-            let inner_w = (width - 28.0_f32).max(80.0_f32);
+            let inner_w = (width - 32.0_f32).max(80.0_f32);
             ui.set_width(inner_w);
-            ui.set_min_height(74.0_f32);
-            ui.with_layout(Layout::top_down(Align::Center), |ui| {
+            ui.set_min_height(78.0_f32);
+            ui.with_layout(Layout::top_down(Align::LEFT), |ui| {
                 ui.label(theme.caption_text(label));
                 ui.add_space(4.0_f32);
-                ui.label(RichText::new(val).font(medium_font(22.0_f32)).color(val_color));
-                ui.add_space(2.0_f32);
-                ui.label(theme.caption_text(sub));
+                ui.label(
+                    RichText::new(val)
+                        .font(medium_font(AppTheme::TYPE_KPI))
+                        .color(val_color),
+                );
+                ui.add_space(3.0_f32);
+                ui.label(theme.muted_caption_text(sub));
             });
         });
 }

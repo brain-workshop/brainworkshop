@@ -1,8 +1,8 @@
 use std::path::PathBuf;
 use std::time::Instant;
 use eframe::egui::{
-    Align, Button, Frame, Image, Key, Layout, Margin, RichText, Rounding, ScrollArea, Slider,
-    Stroke, TextureHandle, Ui, Vec2,
+    Align, Align2, FontId, Frame, Image, Key, Layout, Margin, Pos2, Rect, RichText, Rounding,
+    ScrollArea, Sense, Stroke, TextureHandle, Ui, Vec2,
 };
 
 use crate::audio::SoundPack;
@@ -12,8 +12,10 @@ use crate::core::{
 use crate::i18n::{I18n, Language};
 use crate::storage::{KeyBindings, ThemeMode, UserProfile};
 use super::fluent::{
-    ease_out_since, fluent_combo_box, fluent_pivot_bar, fluent_secondary_button,
-    fluent_segment_button, fluent_toggle_switch, FluentIcon,
+    draw_accent_surface, draw_control_surface, ease_out_since, fluent_combo_box, fluent_info_bar,
+    fluent_keycap, fluent_pivot_bar, fluent_secondary_button, fluent_segmented_control,
+    fluent_settings_card, fluent_settings_group_header, fluent_slider_f32, fluent_slider_usize,
+    fluent_toggle_switch, scale_alpha, FluentIcon,
 };
 use super::font::medium_font;
 use super::theme::AppTheme;
@@ -101,11 +103,11 @@ pub fn render_config_screen(
         .auto_shrink([false, false])
         .show(ui, |ui| {
             let content_start_y = ui.cursor().top();
-            ui.add_space(18.0_f32);
+            ui.add_space(20.0_f32);
 
             let avail_w = ui.available_width();
-            let side_pad = left_clearance.max(24.0_f32);
-            let page_w = 800.0_f32.min(avail_w - side_pad * 2.0).max(400.0_f32);
+            let side_pad = left_clearance.max(28.0_f32);
+            let page_w = 820.0_f32.min(avail_w - side_pad * 2.0).max(400.0_f32);
             let pad_w = ((avail_w - page_w) * 0.5).max(side_pad);
 
             ui.horizontal(|ui| {
@@ -133,22 +135,22 @@ pub fn render_config_screen(
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             ui.spacing_mut().item_spacing.x = 6.0_f32;
                             let (export_lbl, import_lbl, reset_lbl) = if lang == Language::Chinese {
-                                ("导出配置", "导入配置", "重置默认配置")
+                                ("导出配置", "导入配置", "重置默认")
                             } else {
-                                ("Export Config", "Import Config", "Reset Defaults")
+                                ("Export", "Import", "Reset Defaults")
                             };
 
-                            if fluent_secondary_button(ui, theme, reset_lbl, Vec2::new(0.0, 28.0))
+                            if fluent_secondary_button(ui, theme, reset_lbl, Vec2::new(0.0, 30.0))
                                 .clicked()
                             {
                                 res.reset_defaults = true;
                             }
-                            if fluent_secondary_button(ui, theme, import_lbl, Vec2::new(0.0, 28.0))
+                            if fluent_secondary_button(ui, theme, import_lbl, Vec2::new(0.0, 30.0))
                                 .clicked()
                             {
                                 res.import_config = true;
                             }
-                            if fluent_secondary_button(ui, theme, export_lbl, Vec2::new(0.0, 28.0))
+                            if fluent_secondary_button(ui, theme, export_lbl, Vec2::new(0.0, 30.0))
                                 .clicked()
                             {
                                 res.export_config = true;
@@ -157,13 +159,8 @@ pub fn render_config_screen(
                     });
 
                     if let Some((is_err, msg)) = &state.status_message {
-                        ui.add_space(6.0_f32);
-                        let color = if *is_err {
-                            theme.accent_danger
-                        } else {
-                            theme.accent_success
-                        };
-                        ui.label(RichText::new(msg).size(12.5_f32).color(color));
+                        ui.add_space(10.0_f32);
+                        fluent_info_bar(ui, theme, *is_err, msg);
                     }
 
                     ui.add_space(14.0_f32);
@@ -243,178 +240,154 @@ fn render_general_tab(
     page_w: f32,
     res: &mut ConfigScreenResult,
 ) {
-    // Card 1: Language (更改翻译) & Visual Theme
-    theme.section_card(ui, page_w, |ui| {
-        section_title(
-            ui,
-            theme,
-            if lang == Language::Chinese {
-                "语言与外观"
-            } else {
-                "Language & Appearance"
-            },
-        );
+    // Group 1: Language & Appearance (Windows 11 Settings stacked SettingsCards)
+    fluent_settings_group_header(
+        ui,
+        theme,
+        if lang == Language::Chinese {
+            "语言与外观"
+        } else {
+            "Language & Appearance"
+        },
+    );
 
-        // Language / Translation switcher
-        setting_row(
-            ui,
-            theme,
-            if lang == Language::Chinese {
-                "界面语言"
-            } else {
-                "Interface Language"
-            },
-            if lang == Language::Chinese {
-                "在简体中文与英文之间即时切换全界面翻译"
-            } else {
-                "Switch UI translation immediately between Simplified Chinese and English"
-            },
-            |ui| {
-                let zh_active = Language::from_code(&profile.language) == Language::Chinese;
-                let en_active = !zh_active;
-
-                if fluent_segment_button(ui, theme, "English", en_active, 92.0) && !en_active {
-                    profile.language = "en".to_string();
-                    res.modified = true;
-                }
-                if fluent_segment_button(ui, theme, "简体中文", zh_active, 92.0) && !zh_active {
-                    profile.language = "zh".to_string();
-                    res.modified = true;
-                }
-            },
-        );
-
-        row_divider(ui, theme);
-
-        // Theme switcher
-        setting_row(
-            ui,
-            theme,
-            if lang == Language::Chinese {
-                "外观主题"
-            } else {
-                "App Theme"
-            },
-            if lang == Language::Chinese {
-                "选择跟随系统、浅色或深色分层界面"
-            } else {
-                "Choose System, Light, or Dark layered surfaces"
-            },
-            |ui| {
-                let (sys_lbl, light_lbl, dark_lbl) = if lang == Language::Chinese {
-                    ("跟随系统", "浅色", "深色")
-                } else {
-                    ("System", "Light", "Dark")
+    fluent_settings_card(
+        ui,
+        theme,
+        page_w,
+        Some(FluentIcon::Globe),
+        if lang == Language::Chinese {
+            "界面语言"
+        } else {
+            "Interface Language"
+        },
+        if lang == Language::Chinese {
+            "在简体中文与英文之间即时切换全界面翻译"
+        } else {
+            "Switch UI translation immediately between Simplified Chinese and English"
+        },
+        |ui| {
+            let mut cur_lang = Language::from_code(&profile.language);
+            let items = [(Language::Chinese, "简体中文"), (Language::English, "English")];
+            if fluent_segmented_control(ui, theme, "cfg_lang_seg", &items, &mut cur_lang, 84.0) {
+                profile.language = match cur_lang {
+                    Language::Chinese => "zh".to_string(),
+                    Language::English => "en".to_string(),
                 };
+                res.modified = true;
+            }
+        },
+    );
 
-                if fluent_segment_button(
-                    ui,
-                    theme,
-                    dark_lbl,
-                    profile.theme_mode == ThemeMode::Dark,
-                    72.0,
-                ) && profile.theme_mode != ThemeMode::Dark
-                {
-                    profile.theme_mode = ThemeMode::Dark;
-                    res.modified = true;
-                }
-                if fluent_segment_button(
-                    ui,
-                    theme,
-                    light_lbl,
-                    profile.theme_mode == ThemeMode::Light,
-                    72.0,
-                ) && profile.theme_mode != ThemeMode::Light
-                {
-                    profile.theme_mode = ThemeMode::Light;
-                    res.modified = true;
-                }
-                if fluent_segment_button(
-                    ui,
-                    theme,
-                    sys_lbl,
-                    profile.theme_mode == ThemeMode::System,
-                    88.0,
-                ) && profile.theme_mode != ThemeMode::System
-                {
-                    profile.theme_mode = ThemeMode::System;
-                    res.modified = true;
-                }
-            },
-        );
-    });
-
-    ui.add_space(12.0_f32);
-
-    // Card 2: Audio & General Feedback
-    theme.section_card(ui, page_w, |ui| {
-        section_title(
-            ui,
-            theme,
-            if lang == Language::Chinese {
-                "音效与提示"
+    fluent_settings_card(
+        ui,
+        theme,
+        page_w,
+        Some(FluentIcon::Palette),
+        if lang == Language::Chinese {
+            "外观主题"
+        } else {
+            "App Theme"
+        },
+        if lang == Language::Chinese {
+            "选择跟随系统、浅色或深色 WinUI 3 分层界面"
+        } else {
+            "Choose System, Light, or Dark WinUI 3 layered surfaces"
+        },
+        |ui| {
+            let (sys_lbl, light_lbl, dark_lbl) = if lang == Language::Chinese {
+                ("跟随系统", "浅色", "深色")
             } else {
-                "Audio & Prompts"
-            },
-        );
+                ("System", "Light", "Dark")
+            };
+            let items = [
+                (ThemeMode::System, sys_lbl),
+                (ThemeMode::Light, light_lbl),
+                (ThemeMode::Dark, dark_lbl),
+            ];
+            if fluent_segmented_control(
+                ui,
+                theme,
+                "cfg_theme_seg",
+                &items,
+                &mut profile.theme_mode,
+                68.0,
+            ) {
+                res.modified = true;
+            }
+        },
+    );
 
-        let mut vol_pct = (profile.sound_volume * 100.0).round();
-        setting_row(
-            ui,
-            theme,
-            if lang == Language::Chinese {
-                "音频音量"
-            } else {
-                "Audio Volume"
-            },
-            if lang == Language::Chinese {
-                "语音刺激与升级提示音的输出音量"
-            } else {
-                "Playback volume for spoken cues and prompts"
-            },
-            |ui| {
-                if ui
-                    .add(
-                        Slider::new(&mut vol_pct, 0.0..=100.0)
-                            .step_by(1.0)
-                            .suffix(" %"),
-                    )
-                    .changed()
-                {
-                    profile.sound_volume = vol_pct / 100.0;
-                    res.modified = true;
-                }
-            },
-        );
+    // Group 2: Audio & Prompts
+    fluent_settings_group_header(
+        ui,
+        theme,
+        if lang == Language::Chinese {
+            "音效与提示"
+        } else {
+            "Audio & Prompts"
+        },
+    );
 
-        row_divider(ui, theme);
+    let mut vol_pct = (profile.sound_volume * 100.0).round();
+    fluent_settings_card(
+        ui,
+        theme,
+        page_w,
+        Some(FluentIcon::Volume),
+        if lang == Language::Chinese {
+            "音频音量"
+        } else {
+            "Audio Volume"
+        },
+        if lang == Language::Chinese {
+            "语音刺激与升级提示音的输出音量"
+        } else {
+            "Playback volume for spoken cues and prompts"
+        },
+        |ui| {
+            if fluent_slider_f32(
+                ui,
+                theme,
+                "cfg_sound_vol",
+                &mut vol_pct,
+                0.0..=100.0,
+                1.0,
+                |v| format!("{:.0}%", v),
+            ) {
+                profile.sound_volume = vol_pct / 100.0;
+                res.modified = true;
+            }
+        },
+    );
 
-        setting_row(
-            ui,
-            theme,
-            if lang == Language::Chinese {
-                "晋级掌声提示"
-            } else {
-                "Level-Up Applause"
-            },
-            if lang == Language::Chinese {
-                "单场达标晋级时播放轻量掌声音效"
-            } else {
-                "Play applause sound upon advancing N-level"
-            },
-            |ui| {
-                if fluent_toggle_switch(
-                    ui,
-                    theme,
-                    lang,
-                    "toggle_applause",
-                    &mut profile.enable_applause,
-                ) {
-                    res.modified = true;
-                }
-            },
-        );
-    });
+    fluent_settings_card(
+        ui,
+        theme,
+        page_w,
+        Some(FluentIcon::Bell),
+        if lang == Language::Chinese {
+            "晋级掌声提示"
+        } else {
+            "Level-Up Applause"
+        },
+        if lang == Language::Chinese {
+            "单场达标晋级时播放轻量掌声音效"
+        } else {
+            "Play applause sound upon advancing N-level"
+        },
+        |ui| {
+            if fluent_toggle_switch(
+                ui,
+                theme,
+                lang,
+                "toggle_applause",
+                &mut profile.enable_applause,
+            ) {
+                res.modified = true;
+            }
+        },
+    );
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -427,746 +400,332 @@ fn render_training_tab(
     page_w: f32,
     res: &mut ConfigScreenResult,
 ) {
-    // Card 1: Mode & Stimulus Assets
-    theme.section_card(ui, page_w, |ui| {
-        section_title(
-            ui,
-            theme,
-            if lang == Language::Chinese {
-                "模式"
-            } else {
-                "Mode"
-            },
-        );
-
-        setting_row(
-            ui,
-            theme,
-            if lang == Language::Chinese {
-                "训练模式"
-            } else {
-                "Game Mode"
-            },
-            if lang == Language::Chinese {
-                "包含单维、双维、三/四维，以及对角变换、位置声音联合记忆等模式"
-            } else {
-                "Single/Dual/Triple/Quad plus Rule-Switching and Combined Binding modes"
-            },
-            |ui| {
-                let options = GameMode::ALL
-                    .iter()
-                    .map(|&m| (m, I18n::mode_name(lang, m)));
-                if fluent_combo_box(
-                    ui,
-                    theme,
-                    "cfg_game_mode",
-                    244.0_f32,
-                    260.0_f32,
-                    I18n::mode_name(lang, profile.game_mode),
-                    &mut profile.game_mode,
-                    options,
-                ) {
-                    res.modified = true;
-                    res.rebuild_session = true;
-                }
-            },
-        );
-
-        row_divider(ui, theme);
-
-        setting_row(
-            ui,
-            theme,
-            if lang == Language::Chinese {
-                "可变阶数 (Variable N-Back)"
-            } else {
-                "Variable N-Back"
-            },
-            if lang == Language::Chinese {
-                "每步随机指定 1..N 之间的匹配步数并显示于中心格"
-            } else {
-                "Randomize lookback distance 1..N each trial, shown in the center cell"
-            },
-            |ui| {
-                if fluent_toggle_switch(
-                    ui,
-                    theme,
-                    lang,
-                    "toggle_variable_nback",
-                    &mut profile.variable_nback,
-                ) {
-                    res.modified = true;
-                    res.rebuild_session = true;
-                }
-            },
-        );
-
-        row_divider(ui, theme);
-
-        setting_row(
-            ui,
-            theme,
-            if lang == Language::Chinese {
-                "听觉音频包"
-            } else {
-                "Audio Sound Pack"
-            },
-            if lang == Language::Chinese {
-                "每局从所选音频包随机抽取 8 个发音，保持 1/8 匹配概率"
-            } else {
-                "Samples 8 distinct clips per session for uniform 1/8 probability"
-            },
-            |ui| {
-                let preview_lbl = if lang == Language::Chinese {
-                    "试听"
-                } else {
-                    "Test"
-                };
-                if fluent_secondary_button(ui, theme, preview_lbl, Vec2::new(56.0, 28.0)).clicked()
-                {
-                    res.preview_pack = Some(profile.sound_pack);
-                }
-
-                let pack_options = available_packs
-                    .iter()
-                    .map(|&p| (p, I18n::sound_pack_name(lang, p)));
-                if fluent_combo_box(
-                    ui,
-                    theme,
-                    "cfg_sound_pack",
-                    210.0_f32,
-                    225.0_f32,
-                    I18n::sound_pack_name(lang, profile.sound_pack),
-                    &mut profile.sound_pack,
-                    pack_options,
-                ) {
-                    res.modified = true;
-                    res.rebuild_session = true;
-                    res.preview_pack = Some(profile.sound_pack);
-                }
-            },
-        );
-
-        row_divider(ui, theme);
-
-        setting_row(
-            ui,
-            theme,
-            if lang == Language::Chinese {
-                "矢量图形集 (Image 维度)"
-            } else {
-                "Vector Shape Set"
-            },
-            if lang == Language::Chinese {
-                "用于图形 / 四重模式，矢量渲染任意缩放清晰锐利"
-            } else {
-                "Crisp resolution-independent vector shapes for Image and Quad modes"
-            },
-            |ui| {
-                let shape_options = ShapeSet::ALL
-                    .iter()
-                    .map(|&s| (s, I18n::shape_set_name(lang, s)));
-                if fluent_combo_box(
-                    ui,
-                    theme,
-                    "cfg_shape_set",
-                    210.0_f32,
-                    220.0_f32,
-                    I18n::shape_set_name(lang, profile.shape_set),
-                    &mut profile.shape_set,
-                    shape_options,
-                ) {
-                    res.modified = true;
-                }
-            },
-        );
-
-        row_divider(ui, theme);
-
-        setting_row(
-            ui,
-            theme,
-            if lang == Language::Chinese {
-                "单场步数公式"
-            } else {
-                "Trials per Session"
-            },
-            if lang == Language::Chinese {
-                "原版标准为 20 + N²，也可选择经典线性 20 + N"
-            } else {
-                "Original Brain Workshop uses 20 + N²; Jaeggi study uses 20 + N"
-            },
-            |ui| {
-                let formula_options = [TrialCountFormula::Quadratic, TrialCountFormula::Linear]
-                    .into_iter()
-                    .map(|f| (f, I18n::trial_formula_name(lang, f)));
-                if fluent_combo_box(
-                    ui,
-                    theme,
-                    "cfg_trial_formula",
-                    210.0_f32,
-                    220.0_f32,
-                    I18n::trial_formula_name(lang, profile.trial_count_formula),
-                    &mut profile.trial_count_formula,
-                    formula_options,
-                ) {
-                    res.modified = true;
-                    res.rebuild_session = true;
-                }
-            },
-        );
-    });
-
-    ui.add_space(12.0_f32);
-
-    // Card 2: Scoring & Progression
-    theme.section_card(ui, page_w, |ui| {
-        section_title(
-            ui,
-            theme,
-            if lang == Language::Chinese {
-                "计分与智能调难度"
-            } else {
-                "Scoring & Difficulty Adaptation"
-            },
-        );
-
-        let scoring_desc = match (lang, profile.scoring_mode) {
-            (Language::Chinese, ScoringMode::SignalDetection) => {
-                "综合命中率与误按率计算辨别力 d'，有效防乱按或蒙分虚高"
-            }
-            (Language::Chinese, ScoringMode::Standard) => {
-                "经典公式 TP/(TP+FP+FN)，仅统计命中、漏按与误按（不计正确跳过）"
-            }
-            (Language::Chinese, ScoringMode::Jaeggi) => {
-                "各维度按 (TP+TN)/总数 计分并取最低项（≥90% 升阶，<75% 立即降阶）"
-            }
-            (Language::English, ScoringMode::SignalDetection) => {
-                "Computes d' from hits and false alarms to separate true memory from guessing"
-            }
-            (Language::English, ScoringMode::Standard) => {
-                "Classic TP/(TP+FP+FN) scoring hits, misses, and false alarms (ignores silent skips)"
-            }
-            (Language::English, ScoringMode::Jaeggi) => {
-                "Scores (TP+TN)/Total per sense and takes the minimum (≥90% up, <75% immediate down)"
-            }
-        };
-        setting_row(
-            ui,
-            theme,
-            if lang == Language::Chinese {
-                "计分公式"
-            } else {
-                "Scoring Formula"
-            },
-            scoring_desc,
-            |ui| {
-                let scoring_options = [
-                    ScoringMode::SignalDetection,
-                    ScoringMode::Standard,
-                    ScoringMode::Jaeggi,
-                ]
-                .into_iter()
-                .map(|s| (s, I18n::scoring_mode_name(lang, s)));
-                if fluent_combo_box(
-                    ui,
-                    theme,
-                    "cfg_scoring_mode",
-                    234.0_f32,
-                    245.0_f32,
-                    I18n::scoring_mode_name(lang, profile.scoring_mode),
-                    &mut profile.scoring_mode,
-                    scoring_options,
-                ) {
-                    res.modified = true;
-                    res.rebuild_session = true;
-                }
-            },
-        );
-
-        row_divider(ui, theme);
-
-        let adaptive_desc = match (lang, profile.adaptive_strategy) {
-            (Language::Chinese, AdaptiveStrategy::MultiAxisAdaptive) => {
-                "分开调节各维度阶数、出题快慢与干扰项，在约 85% 挑战区突破卡关期"
-            }
-            (Language::Chinese, AdaptiveStrategy::ClassicStaircase) => {
-                "所有维度共用同一 N 阶数，仅依据单场总分达标情况整体升一阶或降一阶"
-            }
-            (Language::English, AdaptiveStrategy::MultiAxisAdaptive) => {
-                "Adapts per-sense N, pacing, and distractors around the ~85% sweet spot"
-            }
-            (Language::English, AdaptiveStrategy::ClassicStaircase) => {
-                "Shared N-level across all senses, stepping up or down solely by overall score"
-            }
-        };
-        setting_row(
-            ui,
-            theme,
-            if lang == Language::Chinese {
-                "难度调节方式"
-            } else {
-                "Difficulty Adaptation"
-            },
-            adaptive_desc,
-            |ui| {
-                let strat_options = [
-                    AdaptiveStrategy::MultiAxisAdaptive,
-                    AdaptiveStrategy::ClassicStaircase,
-                ]
-                .into_iter()
-                .map(|s| (s, I18n::adaptive_strategy_name(lang, s)));
-                if fluent_combo_box(
-                    ui,
-                    theme,
-                    "cfg_adaptive_strategy",
-                    234.0_f32,
-                    245.0_f32,
-                    I18n::adaptive_strategy_name(lang, profile.adaptive_strategy),
-                    &mut profile.adaptive_strategy,
-                    strat_options,
-                ) {
-                    res.modified = true;
-                    res.rebuild_session = true;
-                }
-            },
-        );
-
-        if profile.adaptive_strategy == AdaptiveStrategy::MultiAxisAdaptive {
-            row_divider(ui, theme);
-
-            setting_row(
-                ui,
-                theme,
-                if lang == Language::Chinese {
-                    "位置与声音分别调难度"
-                } else {
-                    "Independent Sense Levels"
-                },
-                if lang == Language::Chinese {
-                    "位置和声音各自单独升降阶，防止其中一项太弱拖累另一项"
-                } else {
-                    "Scale each sense's N separately so a weaker sense doesn't hold back stronger ones"
-                },
-                |ui| {
-                    if fluent_toggle_switch(
-                        ui,
-                        theme,
-                        lang,
-                        "toggle_decoupled_modalities",
-                        &mut profile.decoupled_modalities,
-                    ) {
-                        res.modified = true;
-                        res.rebuild_session = true;
-                    }
-                },
-            );
-
-            row_divider(ui, theme);
-
-            setting_row(
-                ui,
-                theme,
-                if lang == Language::Chinese {
-                    "自动调节出题速度"
-                } else {
-                    "Auto Pacing Adjustment"
-                },
-                if lang == Language::Chinese {
-                    "同一阶停滞较久时略微加快出题练反应，刚升阶时先放慢帮你适应"
-                } else {
-                    "Speed up slightly on plateaus and ease pacing briefly right after leveling up"
-                },
-                |ui| {
-                    if fluent_toggle_switch(
-                        ui,
-                        theme,
-                        lang,
-                        "toggle_adaptive_isi",
-                        &mut profile.adaptive_isi,
-                    ) {
-                        res.modified = true;
-                        res.rebuild_session = true;
-                    }
-                },
-            );
-
-            row_divider(ui, theme);
-
-            setting_row(
-                ui,
-                theme,
-                if lang == Language::Chinese {
-                    "智能干扰项调节"
-                } else {
-                    "Smart Distractor Scaling"
-                },
-                if lang == Language::Chinese {
-                    "容易被“差一步”的混淆题骗到时，适当多练干扰分辨再升阶"
-                } else {
-                    "Adds extra near-miss practice when distractors cause frequent false presses"
-                },
-                |ui| {
-                    if fluent_toggle_switch(
-                        ui,
-                        theme,
-                        lang,
-                        "toggle_adaptive_lures",
-                        &mut profile.adaptive_lures,
-                    ) {
-                        res.modified = true;
-                        res.rebuild_session = true;
-                    }
-                },
-            );
-        }
-
-        row_divider(ui, theme);
-
-        setting_row(
-            ui,
-            theme,
-            if lang == Language::Chinese {
-                "手动固定阶数模式 [M]"
-            } else {
-                "Manual Mode [M]"
-            },
-            if lang == Language::Chinese {
-                "开启后自由指定练习阶数，不修改自动模式进阶进度"
-            } else {
-                "Practice at any chosen N-level without altering automatic progression"
-            },
-            |ui| {
-                if fluent_toggle_switch(
-                    ui,
-                    theme,
-                    lang,
-                    "toggle_manual_mode",
-                    &mut profile.manual_mode,
-                ) {
-                    if profile.manual_mode {
-                        profile.manual_n = profile.mode_n(profile.game_mode);
-                    }
-                    res.modified = true;
-                    res.rebuild_session = true;
-                }
-            },
-        );
-
-        row_divider(ui, theme);
-
-        let mut cur_n = profile.effective_n();
-        let n_title = if profile.manual_mode {
-            if lang == Language::Chinese {
-                "手动练习阶数"
-            } else {
-                "Manual N-Level"
-            }
-        } else if lang == Language::Chinese {
-            "当前模式阶数"
+    // Group 1: Mode & Stimulus Assets
+    fluent_settings_group_header(
+        ui,
+        theme,
+        if lang == Language::Chinese {
+            "模式与刺激素材"
         } else {
-            "Current Mode N-Level"
-        };
-        setting_row(
-            ui,
-            theme,
-            n_title,
-            if lang == Language::Chinese {
-                "调整当前模式的起始 N-Back 阶数（1 ~ 15）"
+            "Mode & Stimulus Assets"
+        },
+    );
+
+    fluent_settings_card(
+        ui,
+        theme,
+        page_w,
+        Some(FluentIcon::Training),
+        if lang == Language::Chinese {
+            "训练模式"
+        } else {
+            "Game Mode"
+        },
+        if lang == Language::Chinese {
+            "包含单维、双维、三/四维，以及对角变换、位置声音联合记忆等模式"
+        } else {
+            "Single/Dual/Triple/Quad plus Rule-Switching and Combined Binding modes"
+        },
+        |ui| {
+            let options = GameMode::ALL
+                .iter()
+                .map(|&m| (m, I18n::mode_name(lang, m)));
+            if fluent_combo_box(
+                ui,
+                theme,
+                "cfg_game_mode",
+                244.0_f32,
+                268.0_f32,
+                I18n::mode_name(lang, profile.game_mode),
+                &mut profile.game_mode,
+                options,
+            ) {
+                res.modified = true;
+                res.rebuild_session = true;
+            }
+        },
+    );
+
+    fluent_settings_card(
+        ui,
+        theme,
+        page_w,
+        Some(FluentIcon::Sparkles),
+        if lang == Language::Chinese {
+            "可变阶数 (Variable N-Back)"
+        } else {
+            "Variable N-Back"
+        },
+        if lang == Language::Chinese {
+            "每步随机指定 1..N 之间的匹配步数并显示于中心格"
+        } else {
+            "Randomize lookback distance 1..N each trial, shown in the center cell"
+        },
+        |ui| {
+            if fluent_toggle_switch(
+                ui,
+                theme,
+                lang,
+                "toggle_variable_nback",
+                &mut profile.variable_nback,
+            ) {
+                res.modified = true;
+                res.rebuild_session = true;
+            }
+        },
+    );
+
+    fluent_settings_card(
+        ui,
+        theme,
+        page_w,
+        Some(FluentIcon::Volume),
+        if lang == Language::Chinese {
+            "听觉音频包"
+        } else {
+            "Audio Sound Pack"
+        },
+        if lang == Language::Chinese {
+            "每局从所选音频包随机抽取 8 个发音，保持 1/8 匹配概率"
+        } else {
+            "Samples 8 distinct clips per session for uniform 1/8 probability"
+        },
+        |ui| {
+            let preview_lbl = if lang == Language::Chinese {
+                "试听"
             } else {
-                "Adjust N-Back level for the active mode (1 to 15)"
-            },
-            |ui| {
-                if ui.add(Slider::new(&mut cur_n, 1..=15).suffix(" N")).changed() {
-                    if profile.manual_mode {
-                        profile.manual_n = cur_n;
-                    } else {
-                        profile.set_mode_progress(profile.game_mode, cur_n, 0);
-                    }
-                    res.modified = true;
-                    res.rebuild_session = true;
-                }
-            },
-        );
+                "Test"
+            };
+            if fluent_secondary_button(ui, theme, preview_lbl, Vec2::new(56.0, 30.0)).clicked() {
+                res.preview_pack = Some(profile.sound_pack);
+            }
 
-        if profile.scoring_mode == ScoringMode::SignalDetection {
-            row_divider(ui, theme);
-
-            setting_row(
+            let pack_options = available_packs
+                .iter()
+                .map(|&p| (p, I18n::sound_pack_name(lang, p)));
+            if fluent_combo_box(
                 ui,
                 theme,
-                if lang == Language::Chinese {
-                    "升阶达标线 (d')"
-                } else {
-                    "Level-Up Threshold (d')"
-                },
-                if lang == Language::Chinese {
-                    "记忆表现达到此分数时自动升一阶（默认 2.2，约对应 85%–90% 稳定准确率）"
-                } else {
-                    "Performance score needed to raise difficulty (default 2.2, ~85-90% accuracy)"
-                },
-                |ui| {
-                    if ui
-                        .add(
-                            Slider::new(&mut profile.d_prime_advance_threshold, 1.4..=3.2)
-                                .step_by(0.1)
-                                .suffix(" d'"),
-                        )
-                        .changed()
-                    {
-                        res.modified = true;
-                        res.rebuild_session = true;
-                    }
-                },
-            );
+                "cfg_sound_pack",
+                210.0_f32,
+                228.0_f32,
+                I18n::sound_pack_name(lang, profile.sound_pack),
+                &mut profile.sound_pack,
+                pack_options,
+            ) {
+                res.modified = true;
+                res.rebuild_session = true;
+                res.preview_pack = Some(profile.sound_pack);
+            }
+        },
+    );
 
-            row_divider(ui, theme);
-
-            setting_row(
+    fluent_settings_card(
+        ui,
+        theme,
+        page_w,
+        Some(FluentIcon::Palette),
+        if lang == Language::Chinese {
+            "矢量图形集 (Image 维度)"
+        } else {
+            "Vector Shape Set"
+        },
+        if lang == Language::Chinese {
+            "用于图形 / 四重模式，矢量渲染任意缩放清晰锐利"
+        } else {
+            "Crisp resolution-independent vector shapes for Image and Quad modes"
+        },
+        |ui| {
+            let shape_options = ShapeSet::ALL
+                .iter()
+                .map(|&s| (s, I18n::shape_set_name(lang, s)));
+            if fluent_combo_box(
                 ui,
                 theme,
-                if lang == Language::Chinese {
-                    "降阶缓冲线 (d')"
-                } else {
-                    "Step-Down Threshold (d')"
-                },
-                if lang == Language::Chinese {
-                    "表现低于此分数会记录一次，连续失误时自动退一阶减轻压力（默认 1.0）"
-                } else {
-                    "Performance score below which a step-down buffer strike is counted (default 1.0)"
-                },
-                |ui| {
-                    if ui
-                        .add(
-                            Slider::new(&mut profile.d_prime_fallback_threshold, 0.3..=1.8)
-                                .step_by(0.1)
-                                .suffix(" d'"),
-                        )
-                        .changed()
-                    {
-                        res.modified = true;
-                        res.rebuild_session = true;
-                    }
-                },
-            );
-        } else if profile.scoring_mode == ScoringMode::Standard {
-            row_divider(ui, theme);
+                "cfg_shape_set",
+                210.0_f32,
+                224.0_f32,
+                I18n::shape_set_name(lang, profile.shape_set),
+                &mut profile.shape_set,
+                shape_options,
+            ) {
+                res.modified = true;
+            }
+        },
+    );
 
-            setting_row(
+    fluent_settings_card(
+        ui,
+        theme,
+        page_w,
+        Some(FluentIcon::Sliders),
+        if lang == Language::Chinese {
+            "单场步数公式"
+        } else {
+            "Trials per Session"
+        },
+        if lang == Language::Chinese {
+            "原版标准为 20 + N²，也可选择经典线性 20 + N"
+        } else {
+            "Original Brain Workshop uses 20 + N²; Jaeggi study uses 20 + N"
+        },
+        |ui| {
+            let formula_options = [TrialCountFormula::Quadratic, TrialCountFormula::Linear]
+                .into_iter()
+                .map(|f| (f, I18n::trial_formula_name(lang, f)));
+            if fluent_combo_box(
                 ui,
                 theme,
-                if lang == Language::Chinese {
-                    "晋级阈值"
-                } else {
-                    "Advance Threshold"
-                },
-                if lang == Language::Chinese {
-                    "综合得分达到或超过此阈值时晋升至 N+1（默认 80%）"
-                } else {
-                    "Score required to advance to N+1 (default 80%)"
-                },
-                |ui| {
-                    if ui
-                        .add(
-                            Slider::new(&mut profile.advance_threshold, 60.0..=95.0)
-                                .step_by(1.0)
-                                .suffix(" %"),
-                        )
-                        .changed()
-                    {
-                        res.modified = true;
-                        res.rebuild_session = true;
-                    }
-                },
-            );
+                "cfg_trial_formula",
+                210.0_f32,
+                224.0_f32,
+                I18n::trial_formula_name(lang, profile.trial_count_formula),
+                &mut profile.trial_count_formula,
+                formula_options,
+            ) {
+                res.modified = true;
+                res.rebuild_session = true;
+            }
+        },
+    );
 
-            row_divider(ui, theme);
+    // Group 2: Scoring & Difficulty Adaptation
+    fluent_settings_group_header(
+        ui,
+        theme,
+        if lang == Language::Chinese {
+            "计分与智能调难度"
+        } else {
+            "Scoring & Difficulty Adaptation"
+        },
+    );
 
-            setting_row(
-                ui,
-                theme,
-                if lang == Language::Chinese {
-                    "降级阈值"
-                } else {
-                    "Fallback Threshold"
-                },
-                if lang == Language::Chinese {
-                    "得分低于此阈值时计入一次降级保护（默认 50%）"
-                } else {
-                    "Score below which a fallback strike is counted (default 50%)"
-                },
-                |ui| {
-                    if ui
-                        .add(
-                            Slider::new(&mut profile.fallback_threshold, 25.0..=65.0)
-                                .step_by(1.0)
-                                .suffix(" %"),
-                        )
-                        .changed()
-                    {
-                        res.modified = true;
-                        res.rebuild_session = true;
-                    }
-                },
-            );
-
-            row_divider(ui, theme);
-
-            let mut strikes_req = profile.fallback_strikes_required.clamp(1, 5);
-            setting_row(
-                ui,
-                theme,
-                if lang == Language::Chinese {
-                    "降级保护场次 (3-Strikes)"
-                } else {
-                    "Fallback Strikes"
-                },
-                if lang == Language::Chinese {
-                    "累计多少场低于降级阈值才触发 N-1（原版默认 3 场）"
-                } else {
-                    "Low-score sessions required before dropping to N-1 (default 3)"
-                },
-                |ui| {
-                    if ui.add(Slider::new(&mut strikes_req, 1..=5)).changed() {
-                        profile.fallback_strikes_required = strikes_req;
-                        res.modified = true;
-                        res.rebuild_session = true;
-                    }
-                },
-            );
+    let scoring_desc = match (lang, profile.scoring_mode) {
+        (Language::Chinese, ScoringMode::SignalDetection) => {
+            "综合命中率与误按率计算辨别力 d'，有效防乱按或蒙分虚高"
         }
+        (Language::Chinese, ScoringMode::Standard) => {
+            "经典公式 TP/(TP+FP+FN)，仅统计命中、漏按与误按（不计正确跳过）"
+        }
+        (Language::Chinese, ScoringMode::Jaeggi) => {
+            "各维度按 (TP+TN)/总数 计分并取最低项（≥90% 升阶，<75% 立即降阶）"
+        }
+        (Language::English, ScoringMode::SignalDetection) => {
+            "Computes d' from hits and false alarms to separate true memory from guessing"
+        }
+        (Language::English, ScoringMode::Standard) => {
+            "Classic TP/(TP+FP+FN) scoring hits, misses, and false alarms (ignores silent skips)"
+        }
+        (Language::English, ScoringMode::Jaeggi) => {
+            "Scores (TP+TN)/Total per sense and takes the minimum (≥90% up, <75% immediate down)"
+        }
+    };
+    fluent_settings_card(
+        ui,
+        theme,
+        page_w,
+        Some(FluentIcon::Target),
+        if lang == Language::Chinese {
+            "计分公式"
+        } else {
+            "Scoring Formula"
+        },
+        scoring_desc,
+        |ui| {
+            let scoring_options = [
+                ScoringMode::SignalDetection,
+                ScoringMode::Standard,
+                ScoringMode::Jaeggi,
+            ]
+            .into_iter()
+            .map(|s| (s, I18n::scoring_mode_name(lang, s)));
+            if fluent_combo_box(
+                ui,
+                theme,
+                "cfg_scoring_mode",
+                234.0_f32,
+                250.0_f32,
+                I18n::scoring_mode_name(lang, profile.scoring_mode),
+                &mut profile.scoring_mode,
+                scoring_options,
+            ) {
+                res.modified = true;
+                res.rebuild_session = true;
+            }
+        },
+    );
 
-        row_divider(ui, theme);
+    let adaptive_desc = match (lang, profile.adaptive_strategy) {
+        (Language::Chinese, AdaptiveStrategy::MultiAxisAdaptive) => {
+            "分开调节各维度阶数、出题快慢与干扰项，在约 85% 挑战区突破卡关期"
+        }
+        (Language::Chinese, AdaptiveStrategy::ClassicStaircase) => {
+            "所有维度共用同一 N 阶数，仅依据单场总分达标情况整体升一阶或降一阶"
+        }
+        (Language::English, AdaptiveStrategy::MultiAxisAdaptive) => {
+            "Adapts per-sense N, pacing, and distractors around the ~85% sweet spot"
+        }
+        (Language::English, AdaptiveStrategy::ClassicStaircase) => {
+            "Shared N-level across all senses, stepping up or down solely by overall score"
+        }
+    };
+    fluent_settings_card(
+        ui,
+        theme,
+        page_w,
+        Some(FluentIcon::Sliders),
+        if lang == Language::Chinese {
+            "难度调节方式"
+        } else {
+            "Difficulty Adaptation"
+        },
+        adaptive_desc,
+        |ui| {
+            let strat_options = [
+                AdaptiveStrategy::MultiAxisAdaptive,
+                AdaptiveStrategy::ClassicStaircase,
+            ]
+            .into_iter()
+            .map(|s| (s, I18n::adaptive_strategy_name(lang, s)));
+            if fluent_combo_box(
+                ui,
+                theme,
+                "cfg_adaptive_strategy",
+                234.0_f32,
+                250.0_f32,
+                I18n::adaptive_strategy_name(lang, profile.adaptive_strategy),
+                &mut profile.adaptive_strategy,
+                strat_options,
+            ) {
+                res.modified = true;
+                res.rebuild_session = true;
+            }
+        },
+    );
 
-        let mut match_pct = (profile.force_match_chance * 100.0).round();
-        setting_row(
+    if profile.adaptive_strategy == AdaptiveStrategy::MultiAxisAdaptive {
+        fluent_settings_card(
             ui,
             theme,
+            page_w,
+            None,
             if lang == Language::Chinese {
-                "强制匹配注入概率"
+                "位置与声音分别调难度"
             } else {
-                "Force Match Chance"
-            },
-            if lang == Language::Chinese {
-                "在自然 12.5% 之外额外注入目标匹配的概率（原版默认 12.5%）"
-            } else {
-                "Extra forced target match rate on top of natural 12.5% (default 13%)"
-            },
-            |ui| {
-                if ui
-                    .add(
-                        Slider::new(&mut match_pct, 0.0..=35.0)
-                            .step_by(1.0)
-                            .suffix(" %"),
-                    )
-                    .changed()
-                {
-                    profile.force_match_chance = match_pct / 100.0;
-                    res.modified = true;
-                    res.rebuild_session = true;
-                }
-            },
-        );
-
-        row_divider(ui, theme);
-
-        let mut lure_pct = (profile.lure_chance * 100.0).round();
-        setting_row(
-            ui,
-            theme,
-            if lang == Language::Chinese {
-                "干扰项概率 (Lure)"
-            } else {
-                "Interference (Lure)"
+                "Independent Sense Levels"
             },
             if lang == Language::Chinese {
-                "生成与 N-1 / N+1 / 2N 步相同的干扰刺激以强化抗干扰能力"
+                "位置和声音各自单独升降阶，防止其中一项太弱拖累另一项"
             } else {
-                "Rate of near-miss lures matching N-1, N+1, or 2N trials back"
-            },
-            |ui| {
-                if ui
-                    .add(
-                        Slider::new(&mut lure_pct, 0.0..=50.0)
-                            .step_by(1.0)
-                            .suffix(" %"),
-                    )
-                    .changed()
-                {
-                    profile.lure_chance = lure_pct / 100.0;
-                    profile.reset_adaptive_offsets(profile.game_mode);
-                    res.modified = true;
-                    res.rebuild_session = true;
-                }
-            },
-        );
-    });
-
-    ui.add_space(12.0_f32);
-
-    // Card 3: Timing & Feedback
-    theme.section_card(ui, page_w, |ui| {
-        section_title(
-            ui,
-            theme,
-            if lang == Language::Chinese {
-                "节奏与训练反馈"
-            } else {
-                "Timing & Feedback"
-            },
-        );
-
-        setting_row(
-            ui,
-            theme,
-            if lang == Language::Chinese {
-                "基准单步间隔时长 (ISI)"
-            } else {
-                "Base Trial Interval (ISI)"
-            },
-            if lang == Language::Chinese {
-                "每步基准时长（标准 3.0 秒；开启动态节奏压缩时会以此为上限自动微调）"
-            } else {
-                "Baseline duration per trial (standard: 3.0 s; upper bound for Adaptive ISI)"
-            },
-            |ui| {
-                if ui
-                    .add(
-                        Slider::new(&mut profile.trial_duration_secs, 1.5..=5.0)
-                            .step_by(0.1)
-                            .suffix(" s"),
-                    )
-                    .changed()
-                {
-                    profile.reset_adaptive_offsets(profile.game_mode);
-                    res.modified = true;
-                    res.rebuild_session = true;
-                }
-            },
-        );
-
-        row_divider(ui, theme);
-
-        setting_row(
-            ui,
-            theme,
-            if lang == Language::Chinese {
-                "随机微调间隔时间"
-            } else {
-                "Random Interval Jitter"
-            },
-            if lang == Language::Chinese {
-                "每题间隔在 ±0.35 秒间随机浮动，防止靠固定节拍数数来取巧"
-            } else {
-                "Randomly varies trial spacing by ±0.35s to prevent rhythmic counting shortcuts"
+                "Scale each sense's N separately so a weaker sense doesn't hold back stronger ones"
             },
             |ui| {
                 if fluent_toggle_switch(
                     ui,
                     theme,
                     lang,
-                    "toggle_anti_chunking_jitter",
-                    &mut profile.anti_chunking_jitter,
+                    "toggle_decoupled_modalities",
+                    &mut profile.decoupled_modalities,
                 ) {
                     res.modified = true;
                     res.rebuild_session = true;
@@ -1174,92 +733,509 @@ fn render_training_tab(
             },
         );
 
-        row_divider(ui, theme);
-
-        setting_row(
+        fluent_settings_card(
             ui,
             theme,
+            page_w,
+            None,
             if lang == Language::Chinese {
-                "视觉高亮时长"
+                "自动调节出题速度"
             } else {
-                "Visual Flash Duration"
+                "Auto Pacing Adjustment"
             },
             if lang == Language::Chinese {
-                "单步中方块/图形保持亮起的时间（默认 0.5 秒）"
+                "同一阶停滞较久时略微加快出题练反应，刚升阶时先放慢帮你适应"
             } else {
-                "How long visual stimulus remains visible (default 0.5 s)"
+                "Speed up slightly on plateaus and ease pacing briefly right after leveling up"
             },
             |ui| {
-                if ui
-                    .add(
-                        Slider::new(&mut profile.stimulus_duration_secs, 0.2..=1.5)
-                            .step_by(0.05)
-                            .suffix(" s"),
-                    )
-                    .changed()
-                {
+                if fluent_toggle_switch(
+                    ui,
+                    theme,
+                    lang,
+                    "toggle_adaptive_isi",
+                    &mut profile.adaptive_isi,
+                ) {
                     res.modified = true;
                     res.rebuild_session = true;
                 }
             },
         );
 
-        row_divider(ui, theme);
-
-        setting_row(
+        fluent_settings_card(
             ui,
             theme,
+            page_w,
+            None,
             if lang == Language::Chinese {
-                "实时正误与漏报反馈"
+                "智能干扰项调节"
             } else {
-                "Live Correct/Missed Feedback"
+                "Smart Distractor Scaling"
             },
             if lang == Language::Chinese {
-                "按键命中绿、误报红、单步结束漏报蓝；关闭可进行无干扰盲测"
+                "容易被“差一步”的混淆题骗到时，适当多练干扰分辨再升阶"
             } else {
-                "Color-code hits (green), false alarms (red), and missed targets (blue)"
+                "Adds extra near-miss practice when distractors cause frequent false presses"
             },
             |ui| {
                 if fluent_toggle_switch(
                     ui,
                     theme,
                     lang,
-                    "toggle_live_feedback",
-                    &mut profile.show_live_feedback,
+                    "toggle_adaptive_lures",
+                    &mut profile.adaptive_lures,
                 ) {
                     res.modified = true;
+                    res.rebuild_session = true;
                 }
             },
         );
+    }
 
-        row_divider(ui, theme);
+    fluent_settings_card(
+        ui,
+        theme,
+        page_w,
+        None,
+        if lang == Language::Chinese {
+            "手动固定阶数模式 [M]"
+        } else {
+            "Manual Mode [M]"
+        },
+        if lang == Language::Chinese {
+            "开启后自由指定练习阶数，不修改自动模式进阶进度"
+        } else {
+            "Practice at any chosen N-level without altering automatic progression"
+        },
+        |ui| {
+            if fluent_toggle_switch(
+                ui,
+                theme,
+                lang,
+                "toggle_manual_mode",
+                &mut profile.manual_mode,
+            ) {
+                if profile.manual_mode {
+                    profile.manual_n = profile.mode_n(profile.game_mode);
+                }
+                res.modified = true;
+                res.rebuild_session = true;
+            }
+        },
+    );
 
-        setting_row(
+    let mut cur_n = profile.effective_n();
+    let n_title = if profile.manual_mode {
+        if lang == Language::Chinese {
+            "手动练习阶数"
+        } else {
+            "Manual N-Level"
+        }
+    } else if lang == Language::Chinese {
+        "当前模式阶数"
+    } else {
+        "Current Mode N-Level"
+    };
+    fluent_settings_card(
+        ui,
+        theme,
+        page_w,
+        None,
+        n_title,
+        if lang == Language::Chinese {
+            "调整当前模式的起始 N-Back 阶数（1 ~ 15）"
+        } else {
+            "Adjust N-Back level for the active mode (1 to 15)"
+        },
+        |ui| {
+            if fluent_slider_usize(ui, theme, "cfg_cur_n", &mut cur_n, 1..=15, " N") {
+                if profile.manual_mode {
+                    profile.manual_n = cur_n;
+                } else {
+                    profile.set_mode_progress(profile.game_mode, cur_n, 0);
+                }
+                res.modified = true;
+                res.rebuild_session = true;
+            }
+        },
+    );
+
+    if profile.scoring_mode == ScoringMode::SignalDetection {
+        fluent_settings_card(
             ui,
             theme,
+            page_w,
+            None,
             if lang == Language::Chinese {
-                "专注模式 [F8]"
+                "升阶达标线 (d')"
             } else {
-                "Focus Mode [F8]"
+                "Level-Up Threshold (d')"
             },
             if lang == Language::Chinese {
-                "训练运行中自动收起侧边导航栏与全部文字，仅保留 3×3 宫格（随时按 F8 切换）"
+                "记忆表现达到此分数时自动升一阶（默认 2.2，约对应 85%–90% 稳定准确率）"
             } else {
-                "Hide navigation sidebar and all text while running, keeping only the 3x3 grid"
+                "Performance score needed to raise difficulty (default 2.2, ~85-90% accuracy)"
             },
             |ui| {
-                if fluent_toggle_switch(
+                if fluent_slider_f32(
                     ui,
                     theme,
-                    lang,
-                    "toggle_focus_mode",
-                    &mut profile.hide_text_during_training,
+                    "cfg_dp_adv",
+                    &mut profile.d_prime_advance_threshold,
+                    1.4..=3.2,
+                    0.1,
+                    |v| format!("{:.1} d'", v),
                 ) {
                     res.modified = true;
+                    res.rebuild_session = true;
                 }
             },
         );
-    });
+
+        fluent_settings_card(
+            ui,
+            theme,
+            page_w,
+            None,
+            if lang == Language::Chinese {
+                "降阶缓冲线 (d')"
+            } else {
+                "Step-Down Threshold (d')"
+            },
+            if lang == Language::Chinese {
+                "表现低于此分数会记录一次，连续失误时自动退一阶减轻压力（默认 1.0）"
+            } else {
+                "Performance score below which a step-down buffer strike is counted (default 1.0)"
+            },
+            |ui| {
+                if fluent_slider_f32(
+                    ui,
+                    theme,
+                    "cfg_dp_fb",
+                    &mut profile.d_prime_fallback_threshold,
+                    0.3..=1.8,
+                    0.1,
+                    |v| format!("{:.1} d'", v),
+                ) {
+                    res.modified = true;
+                    res.rebuild_session = true;
+                }
+            },
+        );
+    } else if profile.scoring_mode == ScoringMode::Standard {
+        fluent_settings_card(
+            ui,
+            theme,
+            page_w,
+            None,
+            if lang == Language::Chinese {
+                "晋级阈值"
+            } else {
+                "Advance Threshold"
+            },
+            if lang == Language::Chinese {
+                "综合得分达到或超过此阈值时晋升至 N+1（默认 80%）"
+            } else {
+                "Score required to advance to N+1 (default 80%)"
+            },
+            |ui| {
+                if fluent_slider_f32(
+                    ui,
+                    theme,
+                    "cfg_adv_thr",
+                    &mut profile.advance_threshold,
+                    60.0..=95.0,
+                    1.0,
+                    |v| format!("{:.0}%", v),
+                ) {
+                    res.modified = true;
+                    res.rebuild_session = true;
+                }
+            },
+        );
+
+        fluent_settings_card(
+            ui,
+            theme,
+            page_w,
+            None,
+            if lang == Language::Chinese {
+                "降级阈值"
+            } else {
+                "Fallback Threshold"
+            },
+            if lang == Language::Chinese {
+                "得分低于此阈值时计入一次降级保护（默认 50%）"
+            } else {
+                "Score below which a fallback strike is counted (default 50%)"
+            },
+            |ui| {
+                if fluent_slider_f32(
+                    ui,
+                    theme,
+                    "cfg_fb_thr",
+                    &mut profile.fallback_threshold,
+                    25.0..=65.0,
+                    1.0,
+                    |v| format!("{:.0}%", v),
+                ) {
+                    res.modified = true;
+                    res.rebuild_session = true;
+                }
+            },
+        );
+
+        let mut strikes_req = profile.fallback_strikes_required.clamp(1, 5) as usize;
+        fluent_settings_card(
+            ui,
+            theme,
+            page_w,
+            None,
+            if lang == Language::Chinese {
+                "降级保护场次 (3-Strikes)"
+            } else {
+                "Fallback Strikes"
+            },
+            if lang == Language::Chinese {
+                "累计多少场低于降级阈值才触发 N-1（原版默认 3 场）"
+            } else {
+                "Low-score sessions required before dropping to N-1 (default 3)"
+            },
+            |ui| {
+                if fluent_slider_usize(ui, theme, "cfg_strikes", &mut strikes_req, 1..=5, "") {
+                    profile.fallback_strikes_required = strikes_req as u8;
+                    res.modified = true;
+                    res.rebuild_session = true;
+                }
+            },
+        );
+    }
+
+    let mut match_pct = (profile.force_match_chance * 100.0).round();
+    fluent_settings_card(
+        ui,
+        theme,
+        page_w,
+        None,
+        if lang == Language::Chinese {
+            "强制匹配注入概率"
+        } else {
+            "Force Match Chance"
+        },
+        if lang == Language::Chinese {
+            "在自然 12.5% 之外额外注入目标匹配的概率（原版默认 12.5%）"
+        } else {
+            "Extra forced target match rate on top of natural 12.5% (default 13%)"
+        },
+        |ui| {
+            if fluent_slider_f32(
+                ui,
+                theme,
+                "cfg_match_pct",
+                &mut match_pct,
+                0.0..=35.0,
+                1.0,
+                |v| format!("{:.0}%", v),
+            ) {
+                profile.force_match_chance = match_pct / 100.0;
+                res.modified = true;
+                res.rebuild_session = true;
+            }
+        },
+    );
+
+    let mut lure_pct = (profile.lure_chance * 100.0).round();
+    fluent_settings_card(
+        ui,
+        theme,
+        page_w,
+        None,
+        if lang == Language::Chinese {
+            "干扰项概率 (Lure)"
+        } else {
+            "Interference (Lure)"
+        },
+        if lang == Language::Chinese {
+            "生成与 N-1 / N+1 / 2N 步相同的干扰刺激以强化抗干扰能力"
+        } else {
+            "Rate of near-miss lures matching N-1, N+1, or 2N trials back"
+        },
+        |ui| {
+            if fluent_slider_f32(
+                ui,
+                theme,
+                "cfg_lure_pct",
+                &mut lure_pct,
+                0.0..=50.0,
+                1.0,
+                |v| format!("{:.0}%", v),
+            ) {
+                profile.lure_chance = lure_pct / 100.0;
+                profile.reset_adaptive_offsets(profile.game_mode);
+                res.modified = true;
+                res.rebuild_session = true;
+            }
+        },
+    );
+
+    // Group 3: Timing & Feedback
+    fluent_settings_group_header(
+        ui,
+        theme,
+        if lang == Language::Chinese {
+            "节奏与训练反馈"
+        } else {
+            "Timing & Feedback"
+        },
+    );
+
+    fluent_settings_card(
+        ui,
+        theme,
+        page_w,
+        Some(FluentIcon::Timer),
+        if lang == Language::Chinese {
+            "基准单步间隔时长 (ISI)"
+        } else {
+            "Base Trial Interval (ISI)"
+        },
+        if lang == Language::Chinese {
+            "每步基准时长（标准 3.0 秒；开启动态节奏压缩时会以此为上限自动微调）"
+        } else {
+            "Baseline duration per trial (standard: 3.0 s; upper bound for Adaptive ISI)"
+        },
+        |ui| {
+            if fluent_slider_f32(
+                ui,
+                theme,
+                "cfg_isi",
+                &mut profile.trial_duration_secs,
+                1.5..=5.0,
+                0.1,
+                |v| format!("{:.1} s", v),
+            ) {
+                profile.reset_adaptive_offsets(profile.game_mode);
+                res.modified = true;
+                res.rebuild_session = true;
+            }
+        },
+    );
+
+    fluent_settings_card(
+        ui,
+        theme,
+        page_w,
+        Some(FluentIcon::Sparkles),
+        if lang == Language::Chinese {
+            "随机微调间隔时间"
+        } else {
+            "Random Interval Jitter"
+        },
+        if lang == Language::Chinese {
+            "每题间隔在 ±0.35 秒间随机浮动，防止靠固定节拍数数来取巧"
+        } else {
+            "Randomly varies trial spacing by ±0.35s to prevent rhythmic counting shortcuts"
+        },
+        |ui| {
+            if fluent_toggle_switch(
+                ui,
+                theme,
+                lang,
+                "toggle_anti_chunking_jitter",
+                &mut profile.anti_chunking_jitter,
+            ) {
+                res.modified = true;
+                res.rebuild_session = true;
+            }
+        },
+    );
+
+    fluent_settings_card(
+        ui,
+        theme,
+        page_w,
+        Some(FluentIcon::Timer),
+        if lang == Language::Chinese {
+            "视觉高亮时长"
+        } else {
+            "Visual Flash Duration"
+        },
+        if lang == Language::Chinese {
+            "单步中方块/图形保持亮起的时间（默认 0.5 秒）"
+        } else {
+            "How long visual stimulus remains visible (default 0.5 s)"
+        },
+        |ui| {
+            if fluent_slider_f32(
+                ui,
+                theme,
+                "cfg_stim_dur",
+                &mut profile.stimulus_duration_secs,
+                0.2..=1.5,
+                0.05,
+                |v| format!("{:.2} s", v),
+            ) {
+                res.modified = true;
+                res.rebuild_session = true;
+            }
+        },
+    );
+
+    fluent_settings_card(
+        ui,
+        theme,
+        page_w,
+        Some(FluentIcon::Target),
+        if lang == Language::Chinese {
+            "实时正误与漏报反馈"
+        } else {
+            "Live Correct/Missed Feedback"
+        },
+        if lang == Language::Chinese {
+            "按键命中绿、误报红、单步结束漏报蓝；关闭可进行无干扰盲测"
+        } else {
+            "Color-code hits (green), false alarms (red), and missed targets (blue)"
+        },
+        |ui| {
+            if fluent_toggle_switch(
+                ui,
+                theme,
+                lang,
+                "toggle_live_feedback",
+                &mut profile.show_live_feedback,
+            ) {
+                res.modified = true;
+            }
+        },
+    );
+
+    fluent_settings_card(
+        ui,
+        theme,
+        page_w,
+        Some(FluentIcon::Eye),
+        if lang == Language::Chinese {
+            "专注模式 [F8]"
+        } else {
+            "Focus Mode [F8]"
+        },
+        if lang == Language::Chinese {
+            "训练运行中自动收起侧边导航栏与全部文字，仅保留 3×3 宫格（随时按 F8 切换）"
+        } else {
+            "Hide navigation sidebar and all text while running, keeping only the 3x3 grid"
+        },
+        |ui| {
+            if fluent_toggle_switch(
+                ui,
+                theme,
+                lang,
+                "toggle_focus_mode",
+                &mut profile.hide_text_during_training,
+            ) {
+                res.modified = true;
+            }
+        },
+    );
 }
 
 fn render_shortcuts_tab(
@@ -1271,130 +1247,160 @@ fn render_shortcuts_tab(
     page_w: f32,
     res: &mut ConfigScreenResult,
 ) {
-    theme.section_card(ui, page_w, |ui| {
+    fluent_settings_group_header(
+        ui,
+        theme,
+        if lang == Language::Chinese {
+            "匹配按键与输入"
+        } else {
+            "Match Keys & Input"
+        },
+    );
+
+    theme.settings_card_frame(ui, page_w, |ui| {
         ui.horizontal(|ui| {
-            ui.label(theme.subtitle_text(if lang == Language::Chinese {
-                "四维匹配按键绑定"
-            } else {
-                "Modality Key Bindings"
-            }));
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 2.0;
+                ui.label(theme.body_primary_text(if lang == Language::Chinese {
+                    "四维匹配按键绑定"
+                } else {
+                    "Modality Key Bindings"
+                }));
+                ui.label(theme.caption_text(if lang == Language::Chinese {
+                    "点击任意维度按钮后按下新的字母或数字键即可重绑，按 Esc 取消"
+                } else {
+                    "Click any modality button and press a key (A-Z, 0-9) to rebind; Esc cancels"
+                }));
+            });
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let reset_lbl = if lang == Language::Chinese {
                     "恢复默认键位"
                 } else {
                     "Reset Keys"
                 };
-                if fluent_secondary_button(ui, theme, reset_lbl, Vec2::new(0.0, 28.0)).clicked() {
+                if fluent_secondary_button(ui, theme, reset_lbl, Vec2::new(0.0, 30.0)).clicked() {
                     profile.key_bindings = KeyBindings::default();
                     state.listening_key = None;
                     res.modified = true;
                 }
             });
         });
-        ui.add_space(4.0_f32);
-        ui.label(theme.caption_text(if lang == Language::Chinese {
-            "点击任意维度按钮后按下新的字母或数字键即可重绑，按 Esc 取消"
-        } else {
-            "Click any modality button and press a key (A-Z, 0-9) to rebind; Esc cancels"
-        }));
+
         ui.add_space(12.0_f32);
 
         ui.horizontal(|ui| {
             let inner_w = ui.available_width();
-            let gap = 10.0_f32;
+            let gap = 8.0_f32;
             let slot_w = ((inner_w - gap * 3.0) / 4.0).max(110.0_f32);
             ui.spacing_mut().item_spacing.x = gap;
 
-            for kind in ModalityKind::ALL {
+            for (idx, kind) in ModalityKind::ALL.iter().copied().enumerate() {
                 let is_listening = state.listening_key == Some(kind);
                 let mod_name = I18n::modality_name(lang, kind);
-                let btn_text = if is_listening {
-                    if lang == Language::Chinese {
-                        format!("{} : 请按键...", mod_name)
-                    } else {
-                        format!("{} : Press key...", mod_name)
-                    }
-                } else {
-                    format!("{}  [ {} ]", mod_name, profile.key_bindings.key_for(kind))
-                };
+                let key_label = profile.key_bindings.key_for(kind);
 
-                let btn = Button::new(
-                    RichText::new(btn_text)
-                        .font(if is_listening {
-                            medium_font(AppTheme::TYPE_BODY)
-                        } else {
-                            eframe::egui::FontId::proportional(AppTheme::TYPE_BODY)
-                        })
-                        .color(if is_listening {
-                            theme.accent_on_fill
-                        } else {
-                            theme.text_primary
-                        }),
-                )
-                .fill(if is_listening {
-                    theme.accent_primary
-                } else {
-                    theme.card_elevated
-                })
-                .stroke(Stroke::new(
-                    1.0_f32,
-                    if is_listening {
-                        theme.accent_primary
-                    } else {
-                        theme.border
-                    },
-                ))
-                .rounding(Rounding::same(6.0_f32))
-                .min_size(Vec2::new(slot_w, 36.0_f32));
+                let (rect, resp) =
+                    ui.allocate_exact_size(Vec2::new(slot_w, 38.0_f32), Sense::click());
+                let hover_t = ui.ctx().animate_bool_with_time(
+                    ui.make_persistent_id(("rebind_tile", idx)),
+                    resp.hovered(),
+                    0.10,
+                );
+                let pressed = resp.is_pointer_button_down_on();
 
-                if ui.add(btn).clicked() {
+                if is_listening {
+                    draw_accent_surface(ui.painter(), rect, theme, hover_t, pressed);
+                    let prompt = if lang == Language::Chinese {
+                        format!("{}：请按键...", mod_name)
+                    } else {
+                        format!("{}: Press key...", mod_name)
+                    };
+                    ui.painter().text(
+                        rect.center(),
+                        Align2::CENTER_CENTER,
+                        prompt,
+                        medium_font(13.5),
+                        theme.accent_on_fill,
+                    );
+                } else {
+                    draw_control_surface(ui.painter(), rect, theme, hover_t, pressed, false);
+                    ui.painter().text(
+                        Pos2::new(rect.left() + 12.0, rect.center().y),
+                        Align2::LEFT_CENTER,
+                        mod_name,
+                        FontId::proportional(AppTheme::TYPE_BODY),
+                        theme.text_primary,
+                    );
+                    let cap_r = Rect::from_center_size(
+                        Pos2::new(rect.right() - 22.0, rect.center().y),
+                        Vec2::new(26.0, 22.0),
+                    );
+                    ui.painter().rect_filled(
+                        cap_r,
+                        Rounding::same(AppTheme::RADIUS_CONTROL),
+                        theme.keycap_bg,
+                    );
+                    ui.painter().rect_stroke(
+                        cap_r,
+                        Rounding::same(AppTheme::RADIUS_CONTROL),
+                        Stroke::new(1.0_f32, theme.keycap_border),
+                    );
+                    ui.painter().text(
+                        cap_r.center(),
+                        Align2::CENTER_CENTER,
+                        key_label,
+                        FontId::monospace(12.0),
+                        theme.accent_text,
+                    );
+                }
+
+                if resp.clicked() {
                     state.listening_key = if is_listening { None } else { Some(kind) };
                 }
             }
         });
-
-        row_divider(ui, theme);
-
-        setting_row(
-            ui,
-            theme,
-            if lang == Language::Chinese {
-                "鼠标左右键盲按（1~2 维模式）"
-            } else {
-                "Mouse Click Matching (1-2 Modalities)"
-            },
-            if lang == Language::Chinese {
-                "在宫格区点击左键/右键分别触发第 1 / 第 2 维度匹配"
-            } else {
-                "Left/right-click inside the grid to match first/second modality"
-            },
-            |ui| {
-                if fluent_toggle_switch(
-                    ui,
-                    theme,
-                    lang,
-                    "toggle_mouse_input",
-                    &mut profile.enable_mouse_input,
-                ) {
-                    res.modified = true;
-                }
-            },
-        );
     });
+    ui.add_space(3.0_f32);
 
-    ui.add_space(12.0_f32);
+    fluent_settings_card(
+        ui,
+        theme,
+        page_w,
+        Some(FluentIcon::Mouse),
+        if lang == Language::Chinese {
+            "鼠标左右键盲按（1~2 维模式）"
+        } else {
+            "Mouse Click Matching (1-2 Modalities)"
+        },
+        if lang == Language::Chinese {
+            "在宫格区点击左键/右键分别触发第 1 / 第 2 维度匹配"
+        } else {
+            "Left/right-click inside the grid to match first/second modality"
+        },
+        |ui| {
+            if fluent_toggle_switch(
+                ui,
+                theme,
+                lang,
+                "toggle_mouse_input",
+                &mut profile.enable_mouse_input,
+            ) {
+                res.modified = true;
+            }
+        },
+    );
+
+    fluent_settings_group_header(
+        ui,
+        theme,
+        if lang == Language::Chinese {
+            "全局与导航快捷键"
+        } else {
+            "Global & Navigation Shortcuts"
+        },
+    );
 
     theme.section_card(ui, page_w, |ui| {
-        section_title(
-            ui,
-            theme,
-            if lang == Language::Chinese {
-                "全局与导航快捷键"
-            } else {
-                "Global & Navigation Shortcuts"
-            },
-        );
-
         let items = if lang == Language::Chinese {
             [
                 ("Ctrl + B", "展开 / 收起左侧导航栏"),
@@ -1420,7 +1426,7 @@ fn render_shortcuts_tab(
                 ui.add_space(6.0_f32);
             }
             ui.horizontal(|ui| {
-                keycap(ui, theme, key_lbl);
+                fluent_keycap(ui, theme, key_lbl);
                 ui.add_space(8.0_f32);
                 ui.label(theme.body_text(*desc));
             });
@@ -1436,14 +1442,23 @@ fn render_about_license_tab(
     page_w: f32,
     content_start_y: f32,
 ) {
-    // Card 1: Software Identity, Version 1.0.0 & Acknowledgments
+    fluent_settings_group_header(
+        ui,
+        theme,
+        if lang == Language::Chinese {
+            "软件信息与致谢"
+        } else {
+            "About & Acknowledgments"
+        },
+    );
+
     theme.section_card(ui, page_w, |ui| {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 14.0_f32;
             if let Some(tex) = brain_texture {
                 ui.add(
                     Image::new(tex)
-                        .fit_to_exact_size(Vec2::splat(48.0))
+                        .fit_to_exact_size(Vec2::splat(46.0))
                         .rounding(Rounding::same(8.0)),
                 );
             }
@@ -1453,14 +1468,14 @@ fn render_about_license_tab(
                     ui.add_space(6.0_f32);
                     Frame::none()
                         .fill(theme.accent_subtle_bg)
-                        .stroke(Stroke::new(1.0_f32, theme.accent_primary))
-                        .rounding(Rounding::same(6.0_f32))
+                        .stroke(Stroke::new(1.0_f32, scale_alpha(theme.accent_primary, 0.45)))
+                        .rounding(Rounding::same(AppTheme::RADIUS_CONTROL))
                         .inner_margin(Margin::symmetric(8.0_f32, 2.0_f32))
                         .show(ui, |ui| {
                             ui.label(
                                 RichText::new(I18n::version_label(lang))
                                     .font(medium_font(12.0_f32))
-                                    .color(theme.accent_primary),
+                                    .color(theme.accent_text),
                             );
                         });
                 });
@@ -1503,47 +1518,42 @@ fn render_about_license_tab(
         }
     });
 
-    ui.add_space(12.0_f32);
+    fluent_settings_group_header(
+        ui,
+        theme,
+        if lang == Language::Chinese {
+            "开源许可证"
+        } else {
+            "Open-Source License"
+        },
+    );
 
-    // Card 2: Full In-App License Viewer (GPL-2.0-or-later)
     theme.section_card(ui, page_w, |ui| {
         ui.horizontal(|ui| {
-            ui.label(theme.subtitle_text(if lang == Language::Chinese {
-                "开源许可证"
+            ui.label(theme.body_strong_text(if lang == Language::Chinese {
+                "GNU 通用公共许可证"
             } else {
-                "Open-Source License"
+                "GNU General Public License"
             }));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.label(theme.caption_text("GPL-2.0-or-later"));
+                ui.label(theme.muted_caption_text("GPL-2.0-or-later"));
             });
         });
         ui.add_space(4.0_f32);
-        ui.label(theme.body_text(if lang == Language::Chinese {
+        ui.label(theme.caption_text(if lang == Language::Chinese {
             "本软件依据 GNU 通用公共许可证 v2.0 或更高版本发布。"
         } else {
             "This software is released under the GNU General Public License v2.0 or later."
         }));
         ui.add_space(10.0_f32);
-        ui.label(
-            RichText::new(if lang == Language::Chinese {
-                "许可证全文"
-            } else {
-                "Full License Text"
-            })
-            .font(medium_font(AppTheme::TYPE_BODY))
-            .strong()
-            .color(theme.text_secondary),
-        );
-        ui.add_space(8.0_f32);
 
         let used_above = (ui.cursor().top() - content_start_y).max(0.0_f32);
         let screen_h = ui.ctx().screen_rect().height();
-        // Reserve Frame padding (24) + Card bottom pad (18) + tab bottom space (12) + safety margin (20)
-        let license_box_h = (screen_h - used_above - 74.0_f32).clamp(80.0_f32, 165.0_f32);
+        let license_box_h = (screen_h - used_above - 78.0_f32).clamp(80.0_f32, 165.0_f32);
         Frame::none()
-            .fill(theme.grid_bg)
-            .stroke(Stroke::new(1.0_f32, theme.border))
-            .rounding(Rounding::same(6.0_f32))
+            .fill(theme.card_secondary)
+            .stroke(Stroke::new(1.0_f32, theme.border_subtle))
+            .rounding(Rounding::same(AppTheme::RADIUS_SETTINGS_CARD))
             .inner_margin(Margin::same(12.0_f32))
             .show(ui, |ui| {
                 ScrollArea::vertical()
@@ -1563,55 +1573,15 @@ fn render_about_license_tab(
     });
 }
 
-fn section_title(ui: &mut Ui, theme: &AppTheme, text: &str) {
-    ui.label(theme.subtitle_text(text));
-    ui.add_space(10.0_f32);
-}
-
 fn row_divider(ui: &mut Ui, theme: &AppTheme) {
-    ui.add_space(6.0_f32);
+    ui.add_space(8.0_f32);
     let rect = ui.available_rect_before_wrap();
     let y = rect.top();
     ui.painter().line_segment(
-        [
-            eframe::egui::Pos2::new(rect.left(), y),
-            eframe::egui::Pos2::new(rect.right(), y),
-        ],
+        [Pos2::new(rect.left(), y), Pos2::new(rect.right(), y)],
         Stroke::new(1.0_f32, theme.border_subtle),
     );
-    ui.add_space(7.0_f32);
-}
-
-fn setting_row(
-    ui: &mut Ui,
-    theme: &AppTheme,
-    title: &str,
-    desc: &str,
-    right_widget: impl FnOnce(&mut Ui),
-) {
-    ui.horizontal(|ui| {
-        ui.vertical(|ui| {
-            ui.label(theme.body_strong_text(title));
-            ui.label(theme.caption_text(desc));
-        });
-        ui.with_layout(Layout::right_to_left(Align::Center), right_widget);
-    });
-}
-
-fn keycap(ui: &mut Ui, theme: &AppTheme, text: &str) {
-    Frame::none()
-        .fill(theme.keycap_bg)
-        .stroke(Stroke::new(1.0_f32, theme.keycap_border))
-        .rounding(Rounding::same(5.0_f32))
-        .inner_margin(Margin::symmetric(8.0_f32, 3.0_f32))
-        .show(ui, |ui| {
-            ui.label(
-                RichText::new(text)
-                    .monospace()
-                    .size(12.5_f32)
-                    .color(theme.text_primary),
-            );
-        });
+    ui.add_space(8.0_f32);
 }
 
 /// Converts a stored key label (e.g. `"A"`, `"L"`, `"F"`, `"J"`) into an `egui::Key`.

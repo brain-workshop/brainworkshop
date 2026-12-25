@@ -31,8 +31,8 @@ use super::hud::{render_training_controls, render_training_header};
 use super::profile_screen::{render_profile_screen, ProfileScreenAction, ProfileScreenState};
 use super::theme::AppTheme;
 
-const SIDEBAR_EXPANDED_WIDTH: f32 = 224.0;
-const SIDEBAR_COMPACT_WIDTH: f32 = 56.0;
+const SIDEBAR_EXPANDED_WIDTH: f32 = 240.0;
+const SIDEBAR_COMPACT_WIDTH: f32 = 48.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActiveScreen {
@@ -387,26 +387,19 @@ impl BrainWorkshopApp {
         let label_alpha = ((expand_t - 0.18) / 0.72).clamp(0.0, 1.0);
 
         ui.painter().rect_filled(panel_rect, Rounding::ZERO, self.theme.shell_bg);
-        ui.painter().line_segment(
-            [
-                Pos2::new(panel_rect.right() - 0.5, panel_rect.top()),
-                Pos2::new(panel_rect.right() - 0.5, panel_rect.bottom()),
-            ],
-            Stroke::new(1.0_f32, self.theme.border_subtle),
-        );
 
         ui.allocate_new_ui(UiBuilder::new().max_rect(panel_rect), |ui| {
             ui.set_clip_rect(panel_rect);
 
             let mut active_item_rect: Option<Rect> = None;
 
-            // 1. Top Toggle Button (always centered on the 56px rail at x = 28px) + fading Brand
+            // 1. Top WinUI 3 GlobalNavButton (always centered on the 48px rail at x = 24px) + fading Brand
             Frame::none()
                 .inner_margin(Margin {
-                    left: 12.0,
-                    right: 10.0,
-                    top: 12.0,
-                    bottom: 10.0,
+                    left: 4.0,
+                    right: 8.0,
+                    top: 10.0,
+                    bottom: 8.0,
                 })
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
@@ -428,7 +421,7 @@ impl BrainWorkshopApp {
                             if let Some(tex) = &self.brain_texture {
                                 ui.add(
                                     Image::new(tex)
-                                        .fit_to_exact_size(Vec2::splat(22.0))
+                                        .fit_to_exact_size(Vec2::splat(20.0))
                                         .rounding(Rounding::same(4.0))
                                         .tint(egui::Color32::from_rgba_unmultiplied(
                                             255,
@@ -441,14 +434,14 @@ impl BrainWorkshopApp {
 
                             ui.label(
                                 RichText::new("Brain Workshop")
-                                    .font(medium_font(15.0))
+                                    .font(medium_font(14.5))
                                     .color(scale_alpha(self.theme.text_primary, label_alpha)),
                             );
                         }
                     });
                 });
 
-            // 2. Primary Navigation Menu Items (icon center stays fixed at x = 28px across compact/expanded)
+            // 2. Primary Navigation Menu Items (icon center stays fixed at x = 24px across compact/expanded)
             let primary_items = [
                 (
                     ActiveScreen::Training,
@@ -477,9 +470,9 @@ impl BrainWorkshopApp {
             ];
 
             Frame::none()
-                .inner_margin(Margin::symmetric(8.0, 2.0))
+                .inner_margin(Margin::symmetric(4.0, 2.0))
                 .show(ui, |ui| {
-                    ui.spacing_mut().item_spacing.y = 4.0;
+                    ui.spacing_mut().item_spacing.y = 3.0;
                     for (target, icon, label, badge, shortcut, salt) in primary_items {
                         let is_active = self.screen == target;
                         let tip = format!("{} [{}]", label, shortcut);
@@ -503,8 +496,8 @@ impl BrainWorkshopApp {
                     }
                 });
 
-            // 3. Bottom-Left Footer: Help + Settings + Version 1.0.0
-            let footer_h = 126.0_f32;
+            // 3. Bottom-Left Footer: Help + Settings + Version
+            let footer_h = 120.0_f32;
             let footer_rect = Rect::from_min_max(
                 Pos2::new(
                     panel_rect.left(),
@@ -517,21 +510,21 @@ impl BrainWorkshopApp {
 
                 ui.painter().line_segment(
                     [
-                        Pos2::new(footer_rect.left() + 12.0, footer_rect.top()),
-                        Pos2::new(footer_rect.right() - 12.0, footer_rect.top()),
+                        Pos2::new(footer_rect.left() + 10.0, footer_rect.top()),
+                        Pos2::new(footer_rect.right() - 10.0, footer_rect.top()),
                     ],
                     Stroke::new(1.0_f32, self.theme.border_subtle),
                 );
 
                 Frame::none()
                     .inner_margin(Margin {
-                        left: 8.0,
-                        right: 8.0,
+                        left: 4.0,
+                        right: 4.0,
                         top: 8.0,
                         bottom: 10.0,
                     })
                     .show(ui, |ui| {
-                        ui.spacing_mut().item_spacing.y = 4.0;
+                        ui.spacing_mut().item_spacing.y = 3.0;
 
                         let help_active = self.screen == ActiveScreen::Help;
                         let help_label = I18n::nav_help(lang);
@@ -589,7 +582,7 @@ impl BrainWorkshopApp {
                             ui.vertical_centered(|ui| {
                                 ui.label(
                                     RichText::new(env!("CARGO_PKG_VERSION"))
-                                        .size(11.0)
+                                        .size(10.5)
                                         .color(self.theme.text_muted),
                                 );
                             });
@@ -602,10 +595,10 @@ impl BrainWorkshopApp {
                 let anim_y = ctx.animate_value_with_time(
                     Id::new("nav_active_pill_y"),
                     target_rect.center().y,
-                    0.18,
+                    0.16,
                 );
                 let pill_rect = Rect::from_center_size(
-                    Pos2::new(target_rect.left() + 2.5, anim_y),
+                    Pos2::new(target_rect.left() + 1.5, anim_y),
                     Vec2::new(3.0, 16.0),
                 );
                 ui.painter().rect_filled(
@@ -849,10 +842,11 @@ impl eframe::App for BrainWorkshopApp {
         let page_ease = ease_out_since(ctx, self.screen_changed_at, 0.18);
         let page_slide_y = (1.0 - page_ease) * 10.0;
 
-        // Render both Sidebar and Main Content inside a single deterministic CentralPanel split
-        // so animated width changes never lag by 1 frame, never flash black, and keep crisp square edges.
+        // Authentic WinUI 3 NavigationView Shell:
+        // Mica Base fills the entire window, while the elevated main content layer sits inset
+        // with a crisp 8px top-left rounded corner and delicate hairline stroke (animating seamlessly to full-bleed in Focus Mode).
         CentralPanel::default()
-            .frame(Frame::none().fill(self.theme.background).inner_margin(Margin::ZERO))
+            .frame(Frame::none().fill(self.theme.shell_bg).inner_margin(Margin::ZERO))
             .show(ctx, |ui| {
                 let full_rect = ui.max_rect();
                 let clamped_sidebar_w = sidebar_w.clamp(0.0, full_rect.width() * 0.5);
@@ -860,13 +854,37 @@ impl eframe::App for BrainWorkshopApp {
                     full_rect.min,
                     Pos2::new(full_rect.left() + clamped_sidebar_w, full_rect.bottom()),
                 );
+                let top_mica_strip = 6.0 * smooth_visible;
                 let content_rect = Rect::from_min_max(
-                    Pos2::new(sidebar_rect.right(), full_rect.top()),
+                    Pos2::new(sidebar_rect.right(), full_rect.top() + top_mica_strip),
                     full_rect.max,
                 );
 
                 if clamped_sidebar_w > 0.5 {
                     self.render_navigation_sidebar(ui, ctx, lang, sidebar_rect, smooth_expand);
+                }
+
+                // Draw WinUI 3 rounded top-left Layer surface for main content
+                let layer_radius = AppTheme::RADIUS_CARD * smooth_visible;
+                let layer_rounding = Rounding {
+                    nw: layer_radius,
+                    ne: 0.0,
+                    sw: 0.0,
+                    se: 0.0,
+                };
+                // Extend +1px right/bottom so stroke only shows cleanly on top and left edges
+                let layer_draw_rect = Rect::from_min_max(
+                    content_rect.min,
+                    Pos2::new(content_rect.right() + 1.0, content_rect.bottom() + 1.0),
+                );
+                ui.painter()
+                    .rect_filled(layer_draw_rect, layer_rounding, self.theme.background);
+                if smooth_visible > 0.02 {
+                    ui.painter().rect_stroke(
+                        layer_draw_rect,
+                        layer_rounding,
+                        Stroke::new(1.0_f32, scale_alpha(self.theme.layer_border, smooth_visible)),
+                    );
                 }
 
                 ui.allocate_new_ui(UiBuilder::new().max_rect(content_rect), |ui| {
